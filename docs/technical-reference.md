@@ -266,6 +266,9 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall
 
 公网部署应由 Master 直接提供可信 TLS，或由同机 HTTPS 反向代理转发到仅绑定本机或可信内网的后端。安装脚本根据 HTTPS 请求生成 `https://` 下载地址，Agent 随后使用 HTTPS/WSS 连接；不要将明文 HTTP 后端端口直接发布到公网。
 
+> [!TIP]
+> **Docker + 反向代理 / Cloudflare Tunnel（`cloudflared`）排查**：若安装 Agent 后持续报错 `WARN enrollment pending err="enroll rejected: endpoint not found"`，通常是 Docker 桥接网关或反代容器 IP 未加入 `MCUI_TRUSTED_PROXIES`，导致 Master 忽略 `X-Forwarded-Proto: https` 而在 `/install-agent.sh` 中生成了 `http://` 地址；前置网关的 HTTP→HTTPS 301 重定向会将 `POST /api/agent/enroll` 转为 `GET`，从而命中 SPA fallback 返回 `404 endpoint not found`。解决方法：在 Master 中将 Docker 网关或反代容器 IP/CIDR（如 `172.16.0.0/12` 或精确的网关 IP）加入 `MCUI_TRUSTED_PROXIES` 并重启容器（可通过 `curl -fsSL https://面板域名/install-agent.sh | grep DEFAULT_MASTER_URL` 确认已变为 `https://`），已安装的 Agent 将 `/etc/mcui-agent/agent.json` 中的 `masterUrl` 改为 `https://` 后重启 `mcui-agent` 即可。
+
 - **最小化环境（如 Alpine Linux）**：无 `curl` 时可改用 BusyBox `wget`；脚本会自动检测缺失的 `/etc/ssl/certs/ca-certificates.crt` 并尝试通过 `apk add --no-cache ca-certificates` 安装根证书：
   ```sh
   wget -qO- https://面板域名/install-agent.sh | sh -s -- install --token 注册令牌
@@ -304,7 +307,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall
 | `-version` | `false` | 打印 Master 构建版本并退出 |
 | `-tls-cert` | 空 | 可选 TLS 证书 PEM 文件路径 |
 | `-tls-key` | 空 | 可选 TLS 私钥 PEM 文件路径 |
-| `-trusted-proxies` | `127.0.0.1/32,::1/128`（可用 `MCUI_TRUSTED_PROXIES` 覆盖） | 信任读取 `X-Forwarded-For`、`X-Real-IP` 与 `X-Forwarded-Proto` 的反代 IP/CIDR（`compose.yaml` 默认额外包含 Docker 桥接网段 `172.16.0.0/12`） |
+| `-trusted-proxies` | `127.0.0.1/32,::1/128`（可用 `MCUI_TRUSTED_PROXIES` 覆盖） | 信任读取 `X-Forwarded-For`、`X-Real-IP` 与 `X-Forwarded-Proto` 的反代 IP/CIDR；Docker 部署且前置反代或 `cloudflared` 经桥接网络转发时，需手动追加 Docker 网关或反代容器的 IP/CIDR（例如 `172.16.0.0/12` 或精确的 `/32`） |
 
 `-tls-cert` 与 `-tls-key` 必须同时提供或同时省略。只提供一个参数时，Master 会在打开数据库和监听端口前退出，不会静默退回 HTTP。两者都省略时监听协议仍由 `-addr` 和前置反向代理决定。
 

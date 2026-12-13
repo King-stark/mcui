@@ -57,6 +57,8 @@ bash /tmp/mcui-install.sh install
    # 可选：仅在数据库首次初始化时生效，不设置则随机生成
    # MCUI_ADMIN_USER=自定义用户名
    # MCUI_ADMIN_PASS=自定义密码
+   # 通过宿主机反代（Caddy/Nginx/cloudflared）或同网段反代容器转发时，需将 Docker 网关或反代容器 IP/CIDR 加入受信任代理
+   # MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
    ```
 
 3. 使用 `compose.yaml` 拉取镜像并启动主控面板（若当前目录就是 `compose.yaml` 所在目录，`-f compose.yaml` 可省略）：
@@ -90,6 +92,7 @@ bash /tmp/mcui-install.sh install
 > [!NOTE]
 > - **初始凭据**：数据库首次初始化时，未设置的管理员用户名和密码将分别随机生成 8 位和 12 位字符，并仅在启动日志中输出一次（可通过 `docker compose -f compose.yaml logs master` 查看）。请妥善保管日志并在登录后及时修改凭据；环境变量仅在首次初始化时读取，已有账号在升级镜像后保持不变。
 > - **数据与网络**：数据库保存在 Docker 命名卷 `mcui-data` 中，重建或升级容器不会丢失数据；停止服务可执行 `docker compose -f compose.yaml down`。请确保节点服务器能通过 HTTPS 域名访问面板。
+> - **反向代理 / Cloudflare Tunnel 信任网段**：`compose.yaml` 默认仅信任 `MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128`。宿主机反代（Caddy、Nginx、`cloudflared`）或反代容器转发流量进入 Docker 容器时，主控看到的来源 IP 为 Docker 桥接网关或反代容器 IP（如 `172.17.0.1`、`172.18.0.x`）。若未将其加入 `MCUI_TRUSTED_PROXIES`，主控会忽略 `X-Forwarded-Proto: https`，导致 `/install-agent.sh` 向节点写入 `http://` 地址；经 Cloudflare 等强制 HTTPS 跳转的网关时，301 重定向会把 `POST /api/agent/enroll` 转为 `GET`，引发 Agent 报错 `WARN enrollment pending err="enroll rejected: endpoint not found"`。请在 `.env` 中将实际反代/网关 IP（或 Docker 桥接网段如 `172.16.0.0/12`）加入 `MCUI_TRUSTED_PROXIES` 后重启主控容器，并用 `curl -fsSL https://面板域名/install-agent.sh | grep DEFAULT_MASTER_URL` 确认输出为 `https://`；已安装的 Agent 需将 `/etc/mcui-agent/agent.json` 中的 `masterUrl` 改为 `https://` 并重启 `mcui-agent`（或安装时显式传入 `--master https://面板域名`）。
 > - **数据目录权限**：容器启动入口脚本（[`docker-entrypoint.sh`](docker-entrypoint.sh)）会在需要时自动将 `/data` 属主修正为 `10001:10001`，随后通过 `su-exec` 降权为非特权用户（UID/GID `10001`）运行 `mcui-master`，同时兼容默认命名卷和宿主机目录挂载（如 `./data:/data`）。若使用不支持容器内 `chown` 的存储（如开启 `root_squash` 的 NFS）仍报数据库无写入权限，可在 `compose.yaml` 中临时设置 `user: "0:0"` 与 `entrypoint: ["./mcui-master"]` 直接以 `root` 运行，或在宿主机预先将挂载目录属主设为 `10001:10001` 并以 `user: "10001:10001"` 启动。
 > - **自建/Fork 发布提示**：若从 Fork 仓库首次将镜像发布到 GHCR，需在 GitHub Packages 设置中将 `mcui` 镜像设为 **Public**，服务器方可免登录拉取。
 
