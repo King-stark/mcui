@@ -12,7 +12,7 @@ import (
 )
 
 func TestCoreVersionsLargeResponseAndStaleCache(t *testing.T) {
-	for _, coreType := range []proto.CoreType{proto.CoreXray, proto.CoreSingbox, proto.CoreMita} {
+	for _, coreType := range []proto.CoreType{proto.CoreXray, proto.CoreSingbox, proto.CoreMita, proto.CoreTsubasa} {
 		t.Run(string(coreType), func(t *testing.T) {
 			s := NewCoreService(nil, nil)
 			fail := false
@@ -38,6 +38,8 @@ func TestCoreVersionsLargeResponseAndStaleCache(t *testing.T) {
 				s.singboxCachedAt = time.Time{}
 			case proto.CoreMita:
 				s.mitaCachedAt = time.Time{}
+			case proto.CoreTsubasa:
+				s.tsubasaCachedAt = time.Time{}
 			}
 			fail = true
 			versions, err = s.ListAvailableVersions(context.Background(), coreType, false)
@@ -53,6 +55,42 @@ func TestCoreVersionsLargeResponseAndStaleCache(t *testing.T) {
 				t.Fatalf("cached versions must not be mutated by callers: %v, %v", versions, err)
 			}
 		})
+	}
+}
+
+func TestTsubasaReleases(t *testing.T) {
+	s := NewCoreService(nil, nil)
+	const name = "tsubasa-1.0.0-rc.3-linux-arm64.tar.gz"
+	sum := strings.Repeat("ab", 32)
+	s.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		var body string
+		switch r.URL.Path {
+		case "/repos/AFK-in-RL/tsubasa/releases":
+			body = `[{"tag_name":"v1.0.0-rc.3","prerelease":true},{"tag_name":"v1.0.0-rc.2.5","prerelease":true},{"tag_name":"v1.0.0","draft":true},{"tag_name":"v1.1.0-alpha"}]`
+		case "/repos/AFK-in-RL/tsubasa/releases/tags/v1.0.0-rc.3":
+			body = `{"assets":[{"name":"` + name + `","digest":"sha256:` + sum + `"}]}`
+		default:
+			t.Fatal(r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	versions, err := s.ListAvailableVersions(t.Context(), proto.CoreTsubasa, true)
+	if err != nil || len(versions) != 1 || versions[0] != "v1.0.0-rc.3" {
+		t.Fatalf("%v: %v", versions, err)
+	}
+	url, digest, err := s.tsubasaArchive(t.Context(), "linux", "arm64", versions[0])
+	if err != nil || digest != sum || url != "https://github.com/AFK-in-RL/tsubasa/releases/download/v1.0.0-rc.3/"+name {
+		t.Fatal(url, digest, err)
+	}
+	sum = ""
+	if _, _, err := s.tsubasaArchive(t.Context(), "linux", "arm64", versions[0]); err == nil {
+		t.Fatal("missing digest accepted")
+	}
+	if _, _, err := s.tsubasaArchive(t.Context(), "linux", "amd64", versions[0]); err == nil {
+		t.Fatal("missing asset accepted")
+	}
+	if _, _, err := s.tsubasaArchive(t.Context(), "windows", "arm64", versions[0]); err == nil {
+		t.Fatal("unsupported platform accepted")
 	}
 }
 

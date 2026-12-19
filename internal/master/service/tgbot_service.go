@@ -241,7 +241,7 @@ func (b *TelegramBotService) handleCommandWithActor(ctx context.Context, text, a
 			"MCUI 运维机器人命令：",
 			"/status - 查看所有节点在线状态与负载",
 			"/traffic [email] - 查看全网流量或指定客户端流量",
-			"/restart <节点ID或名称> <xray|sing-box|mita> - 重启指定节点内核",
+			"/restart <节点ID或名称> <xray|sing-box|mita|tsubasa> - 重启指定节点内核",
 			"/renew <email> <天数> - 为客户端续期并自动启用",
 			"/sub <email> - 获取客户端订阅链接",
 		}, "\n")
@@ -319,7 +319,7 @@ func (b *TelegramBotService) handleCommandWithActor(ctx context.Context, text, a
 
 	case "/restart":
 		if len(fields) < 3 {
-			return "用法: /restart <节点ID或名称> <xray|sing-box|mita>"
+			return "用法: /restart <节点ID或名称> <xray|sing-box|mita|tsubasa>"
 		}
 		nodes, err := b.nodeSvc.ListNodes()
 		if err != nil {

@@ -64,25 +64,12 @@ func (s *ClientService) ListClients() ([]model.Client, error) {
 	if err := s.db.Order("inbound_id ASC").Find(&links).Error; err != nil {
 		return nil, err
 	}
-	byClient := make(map[uint][]uint, len(clients))
-	flowsByClient := make(map[uint]map[uint]string, len(clients))
+	byClient := make(map[uint][]model.ClientInbound, len(clients))
 	for _, lk := range links {
-		byClient[lk.ClientID] = append(byClient[lk.ClientID], lk.InboundID)
-		if lk.FlowOverride != "" {
-			if flowsByClient[lk.ClientID] == nil {
-				flowsByClient[lk.ClientID] = make(map[uint]string)
-			}
-			flowsByClient[lk.ClientID][lk.InboundID] = lk.FlowOverride
-		}
+		byClient[lk.ClientID] = append(byClient[lk.ClientID], lk)
 	}
 	for i := range clients {
-		clients[i].InboundIDs = byClient[clients[i].ID]
-		if clients[i].InboundIDs == nil {
-			clients[i].InboundIDs = []uint{}
-		}
-		if len(flowsByClient[clients[i].ID]) > 0 {
-			clients[i].FlowOverrides = flowsByClient[clients[i].ID]
-		}
+		attachBindings(&clients[i], byClient[clients[i].ID])
 	}
 	return clients, nil
 }
@@ -93,20 +80,30 @@ func (s *ClientService) GetClient(id uint) (*model.Client, error) {
 		return nil, err
 	}
 	var links []model.ClientInbound
-	_ = s.db.Where("client_id = ?", cl.ID).Order("inbound_id ASC").Find(&links).Error
-	ids := make([]uint, 0, len(links))
-	flows := make(map[uint]string)
+	if err := s.db.Where("client_id = ?", cl.ID).Order("inbound_id ASC").Find(&links).Error; err != nil {
+		return nil, err
+	}
+	attachBindings(&cl, links)
+	return &cl, nil
+}
+
+func attachBindings(cl *model.Client, links []model.ClientInbound) {
+	cl.InboundIDs = make([]uint, 0, len(links))
 	for _, lk := range links {
-		ids = append(ids, lk.InboundID)
+		cl.InboundIDs = append(cl.InboundIDs, lk.InboundID)
 		if lk.FlowOverride != "" {
-			flows[lk.InboundID] = lk.FlowOverride
+			if cl.FlowOverrides == nil {
+				cl.FlowOverrides = make(map[uint]string)
+			}
+			cl.FlowOverrides[lk.InboundID] = lk.FlowOverride
+		}
+		if lk.TunnelIP != "" {
+			if cl.TunnelIPs == nil {
+				cl.TunnelIPs = make(map[uint]string)
+			}
+			cl.TunnelIPs[lk.InboundID] = lk.TunnelIP
 		}
 	}
-	cl.InboundIDs = ids
-	if len(flows) > 0 {
-		cl.FlowOverrides = flows
-	}
-	return &cl, nil
 }
 
 func (s *ClientService) CreateClient(ctx context.Context, in ClientInput) (*model.Client, error) {
@@ -187,7 +184,10 @@ func (s *ClientService) createClient(ctx context.Context, in ClientInput, reconc
 				return err
 			}
 		}
-		return nil
+		if len(inboundIDs) == 0 {
+			return nil
+		}
+		return ensureClientTunnels(tx, &cl)
 	})
 	if err != nil {
 		return nil, err
@@ -294,20 +294,22 @@ func (s *ClientService) UpdateClient(ctx context.Context, id uint, in ClientInpu
 		}
 		if in.InboundIDs != nil {
 			var prevLinks []model.ClientInbound
-			_ = tx.Where("client_id = ?", id).Find(&prevLinks).Error
-			prevFlows := make(map[uint]string, len(prevLinks))
+			if err := tx.Where("client_id = ?", id).Find(&prevLinks).Error; err != nil {
+				return err
+			}
+			previous := make(map[uint]model.ClientInbound, len(prevLinks))
 			for _, lk := range prevLinks {
-				prevFlows[lk.InboundID] = lk.FlowOverride
+				previous[lk.InboundID] = lk
 			}
 			if err := tx.Where("client_id = ?", id).Delete(&model.ClientInbound{}).Error; err != nil {
 				return err
 			}
 			for _, ibID := range nextInboundIDs {
-				ov := prevFlows[ibID]
+				ov := previous[ibID].FlowOverride
 				if in.FlowOverrides != nil {
 					ov = strings.TrimSpace(in.FlowOverrides[ibID])
 				}
-				if err := tx.Create(&model.ClientInbound{ClientID: id, InboundID: ibID, FlowOverride: ov}).Error; err != nil {
+				if err := tx.Create(&model.ClientInbound{ClientID: id, InboundID: ibID, FlowOverride: ov, TunnelIP: previous[ibID].TunnelIP}).Error; err != nil {
 					return err
 				}
 			}
@@ -320,6 +322,9 @@ func (s *ClientService) UpdateClient(ctx context.Context, id uint, in ClientInpu
 					return err
 				}
 			}
+		}
+		if in.InboundIDs != nil || strings.TrimSpace(in.Password) != "" {
+			return ensureClientTunnels(tx, &existing)
 		}
 		return nil
 	})

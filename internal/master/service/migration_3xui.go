@@ -145,7 +145,8 @@ func (s *BackupService) Import3xUI(ctx context.Context, dbBytes []byte, nodeID u
 		"shadowsocks": proto.ProtocolShadowsocks,
 	}
 
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = inboundWrite(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+		inbounds := NewInboundService(tx, nil)
 		for _, xib := range xuiInbounds {
 			mappedProto, ok := supportedProtocols[strings.ToLower(strings.TrimSpace(xib.Protocol))]
 			if !ok {
@@ -159,11 +160,10 @@ func (s *BackupService) Import3xUI(ctx context.Context, dbBytes []byte, nodeID u
 				continue
 			}
 
-			var portConflict int64
-			if err := tx.Model(&model.Inbound{}).Where("node_id = ? AND port = ?", nodeID, xib.Port).Count(&portConflict).Error; err != nil {
-				return err
-			}
-			if portConflict > 0 {
+			if err := inbounds.checkPortConflicts(InboundInput{NodeID: nodeID, CoreType: coreType, Port: xib.Port}, 0); err != nil {
+				if !errors.Is(err, errPortConflict) {
+					return err
+				}
 				report.InboundsSkipped++
 				report.Warnings = append(report.Warnings, fmt.Sprintf("跳过端口冲突入站 #%d (%s: port=%d 已被占用)", xib.ID, xib.Remark, xib.Port))
 				continue

@@ -1855,6 +1855,7 @@ func isBase64SubClientUA(userAgent string) bool {
 		"streisand",
 		"foxray",
 		"nekoray",
+		"yamabiko",
 	} {
 		if strings.Contains(userAgent, token) {
 			return true

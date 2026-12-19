@@ -120,6 +120,7 @@ type Client struct {
 
 	InboundIDs    []uint          `json:"inboundIds" gorm:"-"`
 	FlowOverrides map[uint]string `json:"flowOverrides,omitempty" gorm:"-"`
+	TunnelIPs     map[uint]string `json:"tunnelIps,omitempty" gorm:"-"`
 	CreatedAt     int64           `json:"createdAt" gorm:"autoCreateTime:milli"`
 	UpdatedAt     int64           `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 	SyncStatus    string          `json:"syncStatus,omitempty" gorm:"-"`
@@ -130,6 +131,7 @@ type ClientInbound struct {
 	ClientID     uint   `json:"clientId" gorm:"primaryKey"`
 	InboundID    uint   `json:"inboundId" gorm:"primaryKey;index"`
 	FlowOverride string `json:"flowOverride" gorm:"size:64"`
+	TunnelIP     string `json:"tunnelIp,omitempty" gorm:"size:45"`
 	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
 }
 

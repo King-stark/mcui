@@ -10,6 +10,7 @@
   - [Xray-core 路由与出站配置](#xray-core-路由与出站配置)
   - [sing-box 协议参数](#sing-box-协议参数)
   - [Mieru (mita) 协议参数](#mieru-mita-协议参数)
+  - [Tsubasa 多用户隧道](#tsubasa-多用户隧道)
 - [证书管理与 ACME](#证书管理与-acme)
 - [运维增强与安全加固](#运维增强与安全加固)
 - [订阅格式与 Clash 兼容](#订阅格式与-clash-兼容)
@@ -33,7 +34,7 @@
 - **列表快捷启停、排序与跨节点克隆/迁移**：入站列表支持一键启用/停用、按「自定义排序 / ID / 备注 / 端口 / 协议」排列（自定义排序顺序直接作用于订阅输出，并可通过 `PUT /api/inbounds/reorder` 调整），同时支持一键将入站 **克隆到本节点/其他节点**（可选同步复制客户端绑定与 Host 规则）或 **原子迁移到目标节点**（自动同步源与目标双节点配置）。
 - **订阅与转发覆写（Host Rules）**：任意入站可配置多条 Host 覆写规则（支持多地址展开、单地址独立端口 `host:port` / `[IPv6]:port` 与规则级默认端口回退、安全层、SNI、Host 请求头、Path/ServiceName、ALPN、uTLS 指纹、AllowInsecure 与排除指定订阅格式），满足 CDN 优选与多中转机不同端口转发场景；端口优先级为「地址独立端口 > 规则默认端口 > 入站端口」；存在启用规则时按规则顺序展开订阅，清空或全部停用后回退至节点默认公网地址。
 - **默认连接 IP**：每个入站可选择 IPv4 或 IPv6，创建时默认 IPv4；入站列表启用开关后方可快捷切换。分享链接及聚合订阅会按此设置选择节点对应的公网 IP；IPv6 分享链接与 Clash 节点名称会以 `[IPv6] <节点名>` 开头，分享弹窗中的节点标签保留原名。节点配置了连接域名时仍优先使用该域名；未配置连接域名且所选类型公网 IP 尚未上报时，该入站不会生成分享链接。此项只决定客户端连接地址，Xray 入站的 `listen` 仍需单独配置为支持 IPv6 的地址，Mieru 则监听所有网络接口。
-- **端口冲突检查**：同一节点下所有入站（含 Mieru 端口范围）会由 Master 自动校验端口区间是否重叠。
+- **端口冲突检查**：同一节点下所有入站（含 Mieru 和 Tsubasa 端口范围）会由 Master 自动校验端口区间是否重叠。
 
 ### Xray-core 协议参数
 
@@ -196,10 +197,37 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 
 ---
 
+### Tsubasa 多用户隧道
+
+1. **安装**：先更新 Master 和节点 Agent，再从节点内核插槽安装 [Tsubasa](https://github.com/AFK-in-RL/tsubasa/releases)（Linux amd64/arm64，`v1.0.0-rc.3` 起的 RC 或正式版）。Agent 校验官方归档的 SHA-256，只提取 `tsubasa-tun` 并执行 `-version`。内核按需独立下载，不随 MCUI 分发；上游使用 [PolyForm Noncommercial](https://github.com/AFK-in-RL/tsubasa/blob/main/LICENSE)。
+2. **准备节点**：需要 `/dev/net/tun`、网络管理权限和 `ip`。默认开启的网关模式会配置 IPv4 转发与 NAT，需要 `sysctl` 和 `iptables` 或 `nft`，正常停止时由内核回收。选用与节点、容器和客户端局域网不重叠的私有网段，并放行监听的 UDP 端口。
+3. **创建入站**：选择 Tsubasa，填写监听地址及起始端口（如 `15300`）。每节点最多一个 Tsubasa 入站，包括已禁用的入站。管理的是 `tsubasa-tun -mode server`，不是向固定上游转发的 `tsubasa-server` 或中继。表单对应的 `settings` 示例：
+
+   ```json
+   {
+     "tunAddr": "10.9.0.1/24",
+     "portEnd": 15307,
+     "gateway": true,
+     "streams": true,
+     "maxRate": "",
+     "fec": true,
+     "harq": true,
+     "obfs": true
+   }
+   ```
+
+   `portEnd` 默认为 `0`（单端口）；示例监听 `15300–15307`，最多连续 64 个 UDP 端口。`tunAddr` 是服务端主机地址，整个子网必须属于 RFC 1918。`streams` 允许 Yamabiko 使用 TCP 流；`maxRate` 是所有客户端下载流共享的线路速率（如 `100M`、`1.5G`），不是每用户限速，也不限制按包转发的流量。`harq` 仅在 `fec` 开启时生效。
+4. **绑定用户**：同一入站必须使用不同密码。Master 将独立 IPv4 保存在 `ClientInbound.tunnel_ip`，客户端 API 的 `tunnelIps` 按入站 ID 返回。地址池排除网络地址、广播地址和服务端地址，最多绑定 64 人；禁用、到期不释放地址，解绑或删除才释放。修改网段会重新分配不再有效的地址，容量不足则拒绝保存。克隆并复制客户端时保留地址。
+5. **客户端连接**：在「客户端 → 分享」下载 `yamabiko.toml`，用 [Yamabiko](https://github.com/AFK-in-RL/yamabiko) 导入或运行 `yamabiko -config yamabiko.toml`。订阅页也可复制完整 TOML。`tsubasa://` 和 Base64 订阅只描述节点，不能指定每个节点的 `tun-addr`、FEC 等本地设置；切换网段或绑定后应重新下载。端口范围导出起始端口，可由 Host 规则覆盖。Clash 与 sing-box 导出跳过 Tsubasa。
+
+没有活跃用户时内核停止，旧配置不可恢复。活跃用户或配置变化会重启这个实例并短暂断开连接；配置未变化则不重启。服务端没有用户及入站统计 API，MCUI 不对 Tsubasa 流量计费；账号到期、禁用或其他内核计量已达全局配额仍会撤销访问。
+
+---
+
 ## 订阅格式与 Clash 兼容
 
 - **聚合订阅端点**：`GET /sub/{subId}`（或自定义子路径 `<subPath>/{subId}`，同时支持 `HEAD`）
-  - 默认返回 Base64 编码的多节点 URI 列表（含 `vless://`、`vmess://`、`trojan://`、`ss://`、`hysteria2://`、`tuic://`、`anytls://`、`naive+https://`、`mierus://`）；附加参数支持：
+  - 默认返回 Base64 编码的多节点 URI 列表（含 `vless://`、`vmess://`、`trojan://`、`ss://`、`hysteria2://`、`tuic://`、`anytls://`、`naive+https://`、`mierus://`、`tsubasa://`）；附加参数支持：
     - `?format=raw`：未编码的明文逐行 URI 列表；
     - `?format=clash`（或 `mihomo`）：完整 Clash / Mihomo YAML 配置文件（自动跳过不兼容节点）；
     - `?format=singbox`（或 `sing-box`）：`sing-box >= 1.12.0` 客户端 JSON 模板（含 `selector`、`urltest`、节点出站与基础分流规则）；
@@ -416,4 +444,11 @@ docker build --build-arg GO_VERSION=1.26.11 --build-arg AGENT_VERSION=vX.Y.Z -t 
 
    # 同时提供客户端 mieru 二进制时，将额外通过 curl 请求外网验证真实代理转发与用户流量统计
    MCUI_TEST_MITA_BINARY=/path/to/mita MCUI_TEST_MIERU_BINARY=/path/to/mieru go test ./internal/agent/core/mita -run TestApplyStateWithRealMita -v
+   ```
+
+4. **真实 Tsubasa 驱动测试**（Linux root，TUN 可用）：准备 `v1.0.0-rc.3` 对应架构的官方归档，设置 `MCUI_TEST_TSUBASA_ARCHIVE` 为绝对路径、`MCUI_TEST_TSUBASA_SHA256` 为发布页的 64 位十六进制校验值。使用独立网络命名空间，不开启网关，验证安装、双端口监听、LKG 恢复及用户撤回：
+
+   ```bash
+   go test -c -o /tmp/mcui-tsubasa.test ./internal/agent/core/tsubasa
+   unshare -n sh -c 'ip link set lo up && /tmp/mcui-tsubasa.test -test.run TestRealTsubasa -test.v'
    ```

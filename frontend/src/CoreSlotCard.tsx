@@ -216,6 +216,18 @@ export default function CoreSlotCard({
           </div>
         )}
 
+        {slot.coreType === 'tsubasa' && (
+          <Alert
+            type="info"
+            showIcon
+            title={tx('Tsubasa 需要节点支持 TUN', 'Tsubasa requires TUN support on the node')}
+            description={tx(
+              '请确保 Agent 可访问 /dev/net/tun 并有网络管理权限。每个节点只能配置一个 Tsubasa 入站。',
+              'The Agent needs access to /dev/net/tun and network administration privileges. Only one Tsubasa inbound is allowed per node.',
+            )}
+          />
+        )}
+
         {slot.coreType === 'sing-box' && (
           <Space orientation="vertical" size={4} style={{ width: '100%' }}>
             <Select

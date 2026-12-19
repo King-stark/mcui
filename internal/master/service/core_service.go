@@ -28,6 +28,9 @@ import (
 
 const mitaReleasesAPI = "https://api.github.com/repos/enfein/mieru/releases"
 
+const tsubasaRepository = "AFK-in-RL/tsubasa"
+const tsubasaMinVersion = "v1.0.0-rc.3" // first release with port ranges and max-rate
+
 const xrayReleasesAPI = "https://api.github.com/repos/XTLS/Xray-core/releases"
 
 const singboxDefaultRepository = "hurried9326/singbox_v2ray_api"
@@ -52,6 +55,8 @@ type CoreService struct {
 	mitaURL           string
 	mitaVersions      []string
 	mitaCachedAt      time.Time
+	tsubasaVersions   []string
+	tsubasaCachedAt   time.Time
 	singboxURL        string
 	singboxTagURLFmt  string
 	singboxVersions   []string
@@ -108,17 +113,19 @@ type githubRelease struct {
 }
 
 func (s *CoreService) ListAvailableVersions(ctx context.Context, coreType proto.CoreType, forceRefresh bool) ([]string, error) {
-	if coreType != proto.CoreXray && coreType != proto.CoreMita && coreType != proto.CoreSingbox {
-		return nil, fmt.Errorf("unsupported core type %q", coreType)
-	}
-
 	s.mu.Lock()
 	cachedVersions, cachedAt, releasesURL := s.cachedVersions, s.cachedAt, s.releasesURL
 	switch coreType {
+	case proto.CoreXray:
+	case proto.CoreTsubasa:
+		cachedVersions, cachedAt, releasesURL = s.tsubasaVersions, s.tsubasaCachedAt, "https://api.github.com/repos/"+tsubasaRepository+"/releases"
 	case proto.CoreMita:
 		cachedVersions, cachedAt, releasesURL = s.mitaVersions, s.mitaCachedAt, s.mitaURL
 	case proto.CoreSingbox:
 		cachedVersions, cachedAt, releasesURL = s.singboxVersions, s.singboxCachedAt, s.singboxURL
+	default:
+		s.mu.Unlock()
+		return nil, fmt.Errorf("unsupported core type %q", coreType)
 	}
 	if !forceRefresh && len(cachedVersions) > 0 && time.Since(cachedAt) < 15*time.Minute {
 		out := make([]string, len(cachedVersions))
@@ -168,7 +175,10 @@ func (s *CoreService) fetchAvailableVersions(ctx context.Context, coreType proto
 	versions := make([]string, 0, len(releases))
 	singboxAssets := make(map[string]map[string]githubReleaseAsset)
 	for _, rel := range releases {
-		if rel.Draft || rel.Prerelease || rel.TagName == "" {
+		if rel.Draft || rel.TagName == "" || (rel.Prerelease && coreType != proto.CoreTsubasa) {
+			continue
+		}
+		if coreType == proto.CoreTsubasa && !supportedTsubasaVersion(rel.TagName) {
 			continue
 		}
 		if coreType == proto.CoreSingbox && !coreVersionAtLeast(rel.TagName, singboxMinVersion) {
@@ -186,11 +196,17 @@ func (s *CoreService) fetchAvailableVersions(ctx context.Context, coreType proto
 		}
 	}
 	if len(versions) == 0 {
+		if coreType == proto.CoreTsubasa {
+			return nil, fmt.Errorf("no Tsubasa releases >= %s found", tsubasaMinVersion)
+		}
 		return nil, errors.New("no stable core releases found")
 	}
 
 	s.mu.Lock()
 	switch coreType {
+	case proto.CoreTsubasa:
+		s.tsubasaVersions = append([]string(nil), versions...)
+		s.tsubasaCachedAt = time.Now()
 	case proto.CoreMita:
 		s.mitaVersions = versions
 		s.mitaCachedAt = time.Now()
@@ -322,6 +338,28 @@ func MitaAssetName(goos, goarch, version string) (string, error) {
 		return "", fmt.Errorf("unsupported mita platform %s/%s", goos, goarch)
 	}
 	return fmt.Sprintf("mita_%s_linux_%s.tar.gz", strings.TrimPrefix(version, "v"), goarch), nil
+}
+
+func supportedTsubasaVersion(version string) bool {
+	v, ok := parseReleaseSemver(version)
+	minVersion, _ := parseReleaseSemver(tsubasaMinVersion)
+	return ok && (v.preKind == "" || v.preKind == "rc") && compareSemver(v, minVersion) >= 0
+}
+
+func (s *CoreService) tsubasaArchive(ctx context.Context, goos, goarch, version string) (string, string, error) {
+	if goos != "linux" || (goarch != "amd64" && goarch != "arm64") {
+		return "", "", fmt.Errorf("unsupported tsubasa platform %s/%s", goos, goarch)
+	}
+	name := fmt.Sprintf("tsubasa-%s-linux-%s.tar.gz", strings.TrimPrefix(version, "v"), goarch)
+	asset, err := s.resolveReleaseAsset(ctx, tsubasaRepository, version, name)
+	if err != nil {
+		return "", "", fmt.Errorf("fetch tsubasa release: %w", err)
+	}
+	digest, err := normalizeSHA256(strings.TrimPrefix(asset.Digest, "sha256:"))
+	if err != nil {
+		return "", "", fmt.Errorf("tsubasa checksum: %w", err)
+	}
+	return fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", tsubasaRepository, version, name), digest, nil
 }
 
 func SingboxAssetName(goos, goarch, version string) (string, error) {
@@ -460,7 +498,7 @@ func (s *CoreService) InstallOnNode(ctx context.Context, nodeID uint, in Install
 	if in.CoreType == "" {
 		in.CoreType = proto.CoreXray
 	}
-	if in.CoreType != proto.CoreXray && in.CoreType != proto.CoreMita && in.CoreType != proto.CoreSingbox {
+	if in.CoreType != proto.CoreXray && in.CoreType != proto.CoreMita && in.CoreType != proto.CoreSingbox && in.CoreType != proto.CoreTsubasa {
 		return proto.CoreStatus{}, fmt.Errorf("unsupported core type %q", in.CoreType)
 	}
 	if in.CoreType != proto.CoreSingbox && (in.CustomRepository != "" || in.CustomAsset != "" || in.CustomSHA256 != "") {
@@ -493,6 +531,9 @@ func (s *CoreService) InstallOnNode(ctx context.Context, nodeID uint, in Install
 		}
 		if in.CoreType == proto.CoreSingbox && !coreVersionAtLeast(version, singboxMinVersion) {
 			return proto.CoreStatus{}, fmt.Errorf("sing-box version %s must be >= %s", version, singboxMinVersion)
+		}
+		if in.CoreType == proto.CoreTsubasa && !supportedTsubasaVersion(version) {
+			return proto.CoreStatus{}, fmt.Errorf("Tsubasa requires a release or RC >= %s", tsubasaMinVersion)
 		}
 	}
 
@@ -536,6 +577,12 @@ func (s *CoreService) InstallOnNode(ctx context.Context, nodeID uint, in Install
 		// Official GitHub release downloads always fetch and enforce upstream checksums.
 		sha256Hex = ""
 		switch in.CoreType {
+		case proto.CoreTsubasa:
+			var err error
+			archiveURL, sha256Hex, err = s.tsubasaArchive(ctx, node.OS, node.Arch, version)
+			if err != nil {
+				return proto.CoreStatus{}, err
+			}
 		case proto.CoreMita:
 			asset, err := MitaAssetName(node.OS, node.Arch, version)
 			if err != nil {
@@ -568,7 +615,7 @@ func (s *CoreService) InstallOnNode(ctx context.Context, nodeID uint, in Install
 			if strings.EqualFold(repository, singboxDefaultRepository) {
 				asset, err = s.resolveSingboxAsset(ctx, version, assetName)
 			} else {
-				asset, err = s.resolveSingboxAssetFromRepository(ctx, repository, version, assetName)
+				asset, err = s.resolveReleaseAsset(ctx, repository, version, assetName)
 			}
 			if err != nil {
 				return proto.CoreStatus{}, fmt.Errorf("fetch sing-box release asset: %w", err)
@@ -643,7 +690,7 @@ func (s *CoreService) InstallOnNode(ctx context.Context, nodeID uint, in Install
 	return st, nil
 }
 
-func (s *CoreService) resolveSingboxAssetFromRepository(ctx context.Context, repository, version, assetName string) (githubReleaseAsset, error) {
+func (s *CoreService) resolveReleaseAsset(ctx context.Context, repository, version, assetName string) (githubReleaseAsset, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("https://api.github.com/repos/%s/releases/tags/%s", repository, url.PathEscape(version)), nil)
 	if err != nil {
 		return githubReleaseAsset{}, err

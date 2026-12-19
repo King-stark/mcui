@@ -6,7 +6,7 @@
 
 1. **双二进制极简拓扑**：全系统仅保留 `mcui-master`（控制面 + 内嵌前端 + 订阅服务）与 `mcui-agent`（无状态执行面）两个静态编译二进制。
 2. **Agent 零监听端口**：Agent 通过出站 WebSocket 主动连接 Master，并在连接内升级 `hashicorp/yamux` 双向多路复用隧道；Agent 宿主机不额外暴露任何管理端口。
-3. **默认零 Core、按需下发**：Agent 裸装启动时不包含任何代理内核；由 Master 下发指定版本的 Xray、sing-box 或 Mieru 安装指令后才拉取、校验并托管进程。
+3. **默认零 Core、按需下发**：Agent 裸装启动时不包含任何代理内核；由 Master 下发指定版本的 Xray、sing-box、Mieru 或 Tsubasa 安装指令后才拉取、校验并托管进程。
 4. **集中式客户端模型**：对齐 `3x-ui` 多节点体验，`Client` 只在 Master 全局定义一次，通过 `ClientInbound` 多对多绑定任意节点的入站，统一汇总流量与生成聚合订阅。
 
 ---
@@ -30,6 +30,7 @@ flowchart TD
   - `pkg/wsconn` + `internal/master/tunnel` + `internal/agent/tunnel`：WebSocket 转 `net.Conn` 适配器与 Yamux 双向 RPC 隧道。
   - `internal/master/db` + `internal/master/model`：纯 Go SQLite（`CGO_ENABLED=0`）GORM 数据模型。
   - `internal/agent/core/xray`、`internal/agent/core/singbox` 与 `internal/agent/core/mita`：子进程守护、配置下发、LKG 回滚与流量统计采集。sing-box 支持 `v2ray_api`（含按用户与入站精确统计）及官方发行版内置 `clash_api` 连接追踪回退；Mita 按实例聚合用户及端口，累计用户指标由 Agent 转换为增量。
+  - `internal/agent/core/tsubasa`：托管 `tsubasa-tun` 多用户服务端，绑定固定隧道地址、校验端口范围、撤回失效凭据，暂不采集用户流量。
 
 ### Phase 2：节点管理、注册鉴权与遥测同步（已完成）
 - **复杂度**：⭐⭐
@@ -55,7 +56,7 @@ flowchart TD
 - **依赖**：Phase 3（节点已安装所需 Core）
 - **核心交付**：
   - `ReconcileService`：汇总某节点某 Core 下所有启用的 `Inbound` 及其绑定的活跃 `Client`（未禁用、未超额、未过期），分别合并 Xray 的 `NodeXrayConfig` 与 sing-box 的端点、出站、路由、DNS 和 SRS 规则集配置，组装 `DesiredCoreSpec` 推送给 Agent；若节点离线则标记 `ConfigDirty = true`，在节点重连时自动全量对账。
-  - `InboundService`：入站 CRUD（Mieru / VLESS / VMess / Trojan / Shadowsocks + Reality / TLS / WS / gRPC / XHTTP）、Reality 密钥对生成、端口冲突校验。
+  - `InboundService`：入站 CRUD（Tsubasa / Mieru / VLESS / VMess / Trojan / Shadowsocks + Reality / TLS / WS / gRPC / XHTTP）、Reality 密钥对生成、端口冲突校验。
   - `XrayConfigService`：按节点独立管理 Xray `outbounds` 与 `routing` 配置、校验 `mcui-api` 保留标签与引用完整性、支持恢复默认并触发对账。
   - `SingboxConfigService`：按节点独立管理 sing-box `endpoints`、`outbounds`、`route`、`dns` 与 `rule_set`，Agent 通过当前内核预检后再应用。
   - `ClientService`：全局客户端 CRUD、多节点入站绑定（`client_inbounds`）、流量清零、超额/到期自动停用并触发关联节点同步。
@@ -66,7 +67,7 @@ flowchart TD
 - **核心交付**：
   - `AuthService` & Middleware：管理员登录、Cookie/Bearer 会话鉴权、密码修改。
   - REST API Server（`internal/master/server/` + `cmd/master/main.go`）：挂载管理 API、Agent 注册与隧道端点、前端实时 WebSocket、一键安装脚本生成端点（`/install-agent.sh`）以及内嵌静态前端资源。
-  - `SubService`（`internal/master/sub/`）：按客户端 `SubID` 动态渲染多节点聚合订阅链接（通用 Base64 URI 列表，包含 Mieru 的 `mierus://` 链接）及单节点 Clash/Mihomo YAML 节点配置。
+  - `SubService`（`internal/master/sub/`）：按客户端 `SubID` 动态渲染多节点聚合订阅链接（通用 Base64 URI 列表，包含 `mierus://` 和 `tsubasa://`）及适用的单节点 Clash/Mihomo YAML 或 Yamabiko TOML 配置。
 
 ### Phase 6：现代轻量前端面板（React 19 + Ant Design 6）
 - **复杂度**：⭐⭐⭐⭐

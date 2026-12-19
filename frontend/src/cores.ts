@@ -60,7 +60,7 @@ const SINGBOX_PROTOCOLS: CoreProtocolOption[] = [
   { value: 'naive', label: 'NaiveProxy', usesTransport: false, usesSecurity: true },
 ];
 
-const CORE_ORDER: string[] = ['xray', 'sing-box', 'mita'];
+const CORE_ORDER: string[] = ['xray', 'sing-box', 'mita', 'tsubasa'];
 
 export function getCoreDescriptor(coreType?: CoreType | null, tx: TxFn = tr): CoreDescriptor {
   const defaultHint = tx(
@@ -165,6 +165,34 @@ export function getCoreDescriptor(coreType?: CoreType | null, tx: TxFn = tr): Co
         realityKeyGen: false,
         ss2022KeyGen: false,
         structuredProtocols: ['mieru'],
+      },
+    };
+  }
+  if (key === 'tsubasa') {
+    return {
+      type: 'tsubasa',
+      name: 'Tsubasa',
+      fullName: 'Tsubasa (tsubasa-tun)',
+      shortTag: 'T',
+      description: tx('基于 UDP 的多用户 IPv4 隧道', 'Multi-user IPv4 tunnel over UDP'),
+      awaitingConfigHint: tx(
+        '启用 Tsubasa 入站并绑定有效客户端后将自动启动',
+        'Enable a Tsubasa inbound and bind an active client to start automatically.',
+      ),
+      accentColor: '#047857',
+      accentBg: 'rgba(4, 120, 87, 0.12)',
+      tagColor: 'green',
+      protocols: [{ value: 'tsubasa', label: 'Tsubasa', usesTransport: false, usesSecurity: false }],
+      transports: [{ value: 'udp', label: 'UDP' }],
+      securities: [{ value: 'none', label: tx('内置加密 (Native)', 'Native Encryption') }],
+      features: {
+        vlessEncryption: false,
+        reality: false,
+        ss2022: false,
+        ss2022SingleUserChaCha: false,
+        realityKeyGen: false,
+        ss2022KeyGen: false,
+        structuredProtocols: ['tsubasa'],
       },
     };
   }
@@ -300,6 +328,19 @@ export function getKnownCoreTypes(nodes: NodeItem[], inbounds: InboundItem[]): C
   return Array.from(set).sort(compareCoreType);
 }
 
+export function formatInboundPort(ib: InboundItem): string {
+  if (ib.coreType === 'mita' || ib.coreType === 'tsubasa') {
+    try {
+      const settings = JSON.parse(ib.settings || '{}');
+      if (ib.coreType === 'mita' && settings.portRange) return String(settings.portRange);
+      if (ib.coreType === 'tsubasa' && settings.portEnd > ib.port) return `${ib.port}-${settings.portEnd}`;
+    } catch {
+      // Historical records may not have valid settings; show the base port.
+    }
+  }
+  return String(ib.port);
+}
+
 export function formatProtocolLabel(protocol: string): string {
   const map: Record<string, string> = {
     vless: 'VLESS',
@@ -311,6 +352,7 @@ export function formatProtocolLabel(protocol: string): string {
     anytls: 'AnyTLS',
     naive: 'NaiveProxy',
     mieru: 'Mieru',
+    tsubasa: 'Tsubasa',
   };
   return map[protocol.toLowerCase()] || protocol.toUpperCase();
 }

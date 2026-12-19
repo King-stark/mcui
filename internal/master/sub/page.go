@@ -12,13 +12,14 @@ import (
 )
 
 type SubscriptionNodeInfo struct {
-	NodeName      string `json:"nodeName"`
-	InboundRemark string `json:"inboundRemark"`
-	CoreType      string `json:"coreType"`
-	Protocol      string `json:"protocol"`
-	Port          int    `json:"port"`
-	Link          string `json:"link"`
-	ClashConfig   string `json:"clashConfig,omitempty"`
+	NodeName       string `json:"nodeName"`
+	InboundRemark  string `json:"inboundRemark"`
+	CoreType       string `json:"coreType"`
+	Protocol       string `json:"protocol"`
+	Port           int    `json:"port"`
+	Link           string `json:"link"`
+	ClashConfig    string `json:"clashConfig,omitempty"`
+	YamabikoConfig string `json:"yamabikoConfig,omitempty"`
 }
 
 type SubscriptionInfo struct {
@@ -151,13 +152,14 @@ func BuildSubscriptionInfoWithLang(bundle *SubscriptionBundle, originURL, subPat
 	nodes := make([]SubscriptionNodeInfo, 0, len(bundle.LinkItems))
 	for _, item := range bundle.LinkItems {
 		nodes = append(nodes, SubscriptionNodeInfo{
-			NodeName:      item.NodeName,
-			InboundRemark: item.InboundRemark,
-			CoreType:      string(item.CoreType),
-			Protocol:      string(item.Protocol),
-			Port:          item.Port,
-			Link:          item.Link,
-			ClashConfig:   item.ClashConfig,
+			NodeName:       item.NodeName,
+			InboundRemark:  item.InboundRemark,
+			CoreType:       string(item.CoreType),
+			Protocol:       string(item.Protocol),
+			Port:           item.Port,
+			Link:           item.Link,
+			ClashConfig:    item.ClashConfig,
+			YamabikoConfig: item.YamabikoConfig,
 		})
 	}
 
@@ -492,6 +494,7 @@ var subPageTmpl = template.Must(template.New("subpage").Parse(`<!doctype html>
     }
     .node-item {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
@@ -637,7 +640,12 @@ var subPageTmpl = template.Must(template.New("subpage").Parse(`<!doctype html>
             </div>
           </div>
           {{if or $node.Link $node.ClashConfig}}
-          <button type="button" class="btn" data-node-idx="{{$idx}}">{{$.L.CopyLink}}</button>
+          <div class="btn-row">
+            <button type="button" class="btn" data-node-idx="{{$idx}}">{{$.L.CopyLink}}</button>
+            {{if $node.YamabikoConfig}}
+            <button type="button" class="btn" data-node-idx="{{$idx}}" data-yamabiko>{{$.L.CopyYamabiko}}</button>
+            {{end}}
+          </div>
           {{end}}
         </div>
         {{end}}
@@ -741,9 +749,8 @@ var subPageTmpl = template.Must(template.New("subpage").Parse(`<!doctype html>
         btn.addEventListener('click', function () {
           var idx = parseInt(btn.getAttribute('data-node-idx') || '-1', 10);
           var nodes = Array.isArray(data.nodes) ? data.nodes : [];
-          if (nodes[idx] && (nodes[idx].link || nodes[idx].clashConfig)) {
-            copyText(nodes[idx].link || nodes[idx].clashConfig);
-          }
+          var node = nodes[idx];
+          if (node) copyText(btn.hasAttribute('data-yamabiko') ? node.yamabikoConfig : node.link || node.clashConfig);
         });
       });
     })();
@@ -781,6 +788,7 @@ type subPageLabels struct {
 	CoreLabel        string
 	PortLabel        string
 	CopyLink         string
+	CopyYamabiko     string
 	CopiedToast      string
 	CopyFailedToast  string
 }
@@ -815,6 +823,7 @@ var (
 		CoreLabel:        "内核",
 		PortLabel:        "端口",
 		CopyLink:         "复制链接",
+		CopyYamabiko:     "复制 Yamabiko TOML",
 		CopiedToast:      "已复制到剪贴板",
 		CopyFailedToast:  "复制失败，请手动复制",
 	}
@@ -847,6 +856,7 @@ var (
 		CoreLabel:        "Core",
 		PortLabel:        "Port",
 		CopyLink:         "Copy Link",
+		CopyYamabiko:     "Copy Yamabiko TOML",
 		CopiedToast:      "Copied to clipboard",
 		CopyFailedToast:  "Copy failed, please copy manually",
 	}

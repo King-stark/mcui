@@ -55,6 +55,7 @@ import {
 } from './api';
 import { CoreSlotEmblem } from './CoreWidgets';
 import {
+  formatInboundPort,
   formatProtocolLabel,
   getCoreDescriptor,
   getInstalledCores,
@@ -66,6 +67,7 @@ import {
 import { tr, useI18n } from './i18n';
 import InboundHostRulesDrawer from './InboundHostRulesDrawer';
 import InboundRealityWatchModal from './InboundRealityWatchModal';
+import TsubasaFields, { tsubasaSettings } from './TsubasaFields';
 
 function showInboundSyncResult(result: ConfigSyncResult, savedMessage: string, pendingMessage: string) {
   if (result.syncStatus === 'pending') {
@@ -87,6 +89,7 @@ interface InboundFormValues {
   enable: boolean;
   network: TransportType;
   security: SecurityType;
+  tsubasa?: ReturnType<typeof tsubasaSettings>;
   mieruPortRange?: string;
   mieruProfile?: MieruProfile;
   mieruMtu?: number;
@@ -275,6 +278,9 @@ function buildStructuredPayloads(
   v: Partial<InboundFormValues>,
   coreMeta: CoreDescriptor,
 ): { settings: Record<string, unknown>; streamSettings: Record<string, unknown> } {
+  if (v.protocol === 'tsubasa') {
+    return { settings: tsubasaSettings(v.tsubasa), streamSettings: { network: 'udp', security: 'none' } };
+  }
   const settings: Record<string, unknown> = {};
   if (v.protocol === 'vless') {
     if (coreMeta.features.vlessEncryption) {
@@ -470,6 +476,7 @@ function extractFormFieldsFromPayloads(
         : '';
   return {
     network: (stream.network || 'tcp').toLowerCase(),
+    tsubasa: tsubasaSettings(settings),
     mieruProfile: ['iplc', 'balanced', 'stealth', 'custom'].includes(settings.profile)
       ? settings.profile
       : inferMieruProfile({
@@ -675,7 +682,7 @@ export default function InboundsPage() {
   }, [coreMeta, protocol]);
 
   const protocolFilterOptions = useMemo(() => {
-    const set = new Set<string>(['hysteria2', 'tuic', 'anytls', 'vless', 'trojan', 'vmess', 'shadowsocks', 'naive', 'mieru']);
+    const set = new Set<string>(['hysteria2', 'tuic', 'anytls', 'vless', 'trojan', 'vmess', 'shadowsocks', 'naive', 'mieru', 'tsubasa']);
     for (const ib of inbounds) {
       if (ib.protocol) set.add(ib.protocol);
     }
@@ -743,7 +750,7 @@ export default function InboundsPage() {
         ib.remark.toLowerCase().includes(q) ||
         (ib.nodeName || '').toLowerCase().includes(q) ||
         ib.coreType.toLowerCase().includes(q) ||
-        String(ib.port).includes(q) ||
+        formatInboundPort(ib).includes(q) ||
         ib.protocol.toLowerCase().includes(q)
       );
     });
@@ -907,6 +914,7 @@ export default function InboundsPage() {
       protocol: nextProto,
       network: nextNet as TransportType,
       security: nextSec as SecurityType,
+      ...(nextCoreType === 'tsubasa' && !editing && !form.isFieldTouched('port') ? { port: 15300 } : {}),
       ...(nextCoreType === 'sing-box' && !form.getFieldValue('listen') ? { listen: '::' } : {}),
     });
 
@@ -1180,12 +1188,22 @@ export default function InboundsPage() {
     reorderMutation.mutate(ids);
   };
 
-  const openCloneMove = (mode: 'clone' | 'move', ib: InboundItem) => {
-    const compatibleNodes = nodes.filter(
+  const hasTsubasaInbound = (nodeId: number, excludeId?: number) =>
+    inbounds.some((ib) => ib.nodeId === nodeId && ib.coreType === 'tsubasa' && ib.id !== excludeId);
+
+  const cloneMoveTargets = (mode: 'clone' | 'move', ib: InboundItem) =>
+    nodes.filter(
       (n) =>
         n.cores?.some((c) => c.coreType === ib.coreType && c.installed) &&
+        (ib.coreType !== 'tsubasa' || !hasTsubasaInbound(n.id)) &&
         (mode === 'clone' || n.id !== ib.nodeId),
     );
+  const openCloneMove = (mode: 'clone' | 'move', ib: InboundItem) => {
+    const compatibleNodes = cloneMoveTargets(mode, ib);
+    if (ib.coreType === 'tsubasa' && !compatibleNodes.length) {
+      message.warning(tx('没有已安装 Tsubasa 且尚未配置该入站的目标节点', 'No target node has Tsubasa installed without an existing Tsubasa inbound.'));
+      return;
+    }
     const defaultTarget = compatibleNodes[0]?.id ?? ib.nodeId;
     setCloneMoveState({ mode, inbound: ib });
     cloneMoveForm.setFieldsValue({
@@ -1234,10 +1252,11 @@ export default function InboundsPage() {
       protocol: defaultProto,
       listen: defaultCore === 'sing-box' ? '::' : '0.0.0.0',
       connectIpFamily: 'ipv4',
-      port: Math.floor(10000 + Math.random() * 45000),
+      port: defaultCore === 'tsubasa' ? 15300 : Math.floor(10000 + Math.random() * 45000),
       enable: true,
       network: defaultNet,
       security: defaultSec,
+      tsubasa: tsubasaSettings(),
       hy2ObfsType: 'none',
       tuicCongestionControl: 'bbr',
       tuicUdpRelayMode: 'native',
@@ -1329,6 +1348,7 @@ export default function InboundsPage() {
   };
 
   const currentCoreSlot = availableCoresForNode.find((c) => c.coreType === activeCoreType);
+  const duplicateTsubasa = activeCoreType === 'tsubasa' && hasTsubasaInbound(watchedNodeId, editing?.id);
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -1564,7 +1584,7 @@ export default function InboundsPage() {
               width: 150,
               render: (_, r) => (
                 <span className="mono mcui-nowrap" style={{ fontSize: 12.5 }}>
-                  {r.coreType === 'mita' ? tx('全接口', 'All') : r.listen}:{(() => { try { return r.coreType === 'mita' ? JSON.parse(r.settings || '{}').portRange || r.port : r.port; } catch { return r.port; } })()}
+                  {r.coreType === 'mita' ? tx('全接口', 'All') : r.listen}:{formatInboundPort(r)}
                 </span>
               ),
             },
@@ -1716,6 +1736,7 @@ export default function InboundsPage() {
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         onOk={() => form.submit()}
+        okButtonProps={{ disabled: duplicateTsubasa }}
         confirmLoading={saveMutation.isPending}
         width={680}
       >
@@ -1809,14 +1830,14 @@ export default function InboundsPage() {
                 extra={
                   protocol === 'mieru'
                     ? tx('Mieru 监听所有网络接口', 'Mieru listens on all interfaces')
-                    : activeCoreType === 'sing-box'
+                    : activeCoreType === 'sing-box' || activeCoreType === 'tsubasa'
                       ? tx('填 :: 启用 IPv4/IPv6 双栈监听', 'Use :: for IPv4/IPv6 dual-stack')
                       : undefined
                 }
               >
                 <Input placeholder={activeCoreType === 'sing-box' ? '::' : '0.0.0.0'} disabled={protocol === 'mieru'} />
               </Form.Item>
-              <Form.Item name="port" label={tx('端口', 'Port')} rules={[{ required: true }]}>
+              <Form.Item name="port" label={protocol === 'tsubasa' ? tx('UDP 起始端口', 'UDP start port') : tx('端口', 'Port')} rules={[{ required: true }]}>
                 <InputNumber min={1} max={65535} style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item name="enable" label={tx('启用', 'Enabled')} valuePropName="checked">
@@ -1842,6 +1863,21 @@ export default function InboundsPage() {
               ]}
             />
           </div>
+
+          {protocol === 'tsubasa' && (
+            <Alert
+              type={duplicateTsubasa ? 'error' : 'info'}
+              showIcon
+              style={{ marginBottom: 12 }}
+              title={duplicateTsubasa
+                ? tx('此节点已有 Tsubasa 入站，请编辑已有入站或更换节点', 'This node already has a Tsubasa inbound. Edit it or choose another node.')
+                : tx('节点需支持 TUN，每个节点只能配置一个 Tsubasa 入站', 'TUN is required. Only one Tsubasa inbound is allowed per node.')}
+              description={tx(
+                '最多绑定 64 个客户端，实际数量取决于可用地址。每个客户端使用独立密码和自动分配的固定 IPv4。用户变更会重启 Tsubasa，不支持按用户统计流量或执行流量配额。',
+                'Up to 64 clients, subject to address availability. Each needs a unique password and receives a fixed IPv4 address. User changes restart Tsubasa. Per-user traffic metering and quotas are not supported.',
+              )}
+            />
+          )}
 
           {effectiveMode === 'json' ? (
             <Card
@@ -1899,12 +1935,14 @@ export default function InboundsPage() {
                   },
                 ]}
               >
-                <Input.TextArea className="mono" rows={5} placeholder='{"network":"tcp","security":"none"}' />
+                <Input.TextArea className="mono" rows={5} readOnly={protocol === 'tsubasa'} placeholder='{"network":"tcp","security":"none"}' />
               </Form.Item>
             </Card>
           ) : (
             <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-              {protocol === 'mieru' ? (
+              {protocol === 'tsubasa' ? (
+                <TsubasaFields />
+              ) : protocol === 'mieru' ? (
                 <>
                   <Form.Item
                     noStyle
@@ -2583,12 +2621,7 @@ export default function InboundsPage() {
               rules={[{ required: true, message: tx('请选择目标节点', 'Select target node') }]}
             >
               <Select
-                options={nodes
-                  .filter(
-                    (n) =>
-                      n.cores?.some((c) => c.coreType === cloneMoveState.inbound.coreType && c.installed) &&
-                      (cloneMoveState.mode === 'clone' || n.id !== cloneMoveState.inbound.nodeId),
-                  )
+                options={cloneMoveTargets(cloneMoveState.mode, cloneMoveState.inbound)
                   .map((n) => ({
                     value: n.id,
                     label: `${n.name} (${n.online ? tx('在线', 'Online') : tx('离线', 'Offline')})`,

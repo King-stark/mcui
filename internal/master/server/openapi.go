@@ -117,7 +117,9 @@ func buildOpenAPISpec() map[string]any {
 
 	idParam := pathParam("id", "integer", "Resource numeric ID")
 	certIDParam := pathParam("id", "string", "Managed certificate UUID")
-	coreTypeParam := pathParam("coreType", "string", "Proxy core type (xray | sing-box | mita)")
+	coreTypeSchema := map[string]any{"type": "string", "enum": []string{"xray", "sing-box", "mita", "tsubasa"}}
+	coreTypeParam := pathParam("coreType", "string", "Proxy core type")
+	coreTypeParam["schema"] = coreTypeSchema
 
 	return map[string]any{
 		"openapi": "3.0.3",
@@ -172,17 +174,24 @@ func buildOpenAPISpec() map[string]any {
 					"required": []string{"nodeId", "coreType", "port", "protocol"},
 					"properties": map[string]any{
 						"nodeId":          map[string]any{"type": "integer"},
-						"coreType":        map[string]any{"type": "string", "enum": []string{"xray", "sing-box", "mita"}},
+						"coreType":        coreTypeSchema,
 						"tag":             map[string]any{"type": "string"},
 						"remark":          map[string]any{"type": "string"},
 						"enable":          map[string]any{"type": "boolean"},
 						"listen":          map[string]any{"type": "string"},
 						"connectIpFamily": map[string]any{"type": "string", "enum": []string{"ipv4", "ipv6"}},
 						"port":            map[string]any{"type": "integer"},
-						"protocol":        map[string]any{"type": "string"},
-						"settings":        map[string]any{"type": "object"},
-						"streamSettings":  map[string]any{"type": "object"},
-						"sniffing":        map[string]any{"type": "object"},
+						"protocol":        map[string]any{"type": "string", "description": "Use tsubasa for the tsubasa core (one UDP inbound per node)."},
+						"settings": map[string]any{
+							"type":        "object",
+							"description": "Protocol-specific settings. For tsubasa, tunAddr is the server's private IPv4 CIDR; portEnd is inclusive (0 for a single port, 64 ports maximum). maxRate caps streams, e.g. 100M. Example shows tsubasa defaults.",
+							"example": map[string]any{
+								"tunAddr": "10.9.0.1/24", "portEnd": 0, "gateway": true, "streams": true,
+								"fec": true, "harq": true, "obfs": true, "maxRate": "",
+							},
+						},
+						"streamSettings": map[string]any{"type": "object"},
+						"sniffing":       map[string]any{"type": "object"},
 					},
 				},
 				"ClientInput": map[string]any{
@@ -191,7 +200,7 @@ func buildOpenAPISpec() map[string]any {
 					"properties": map[string]any{
 						"email":           map[string]any{"type": "string"},
 						"uuid":            map[string]any{"type": "string"},
-						"password":        map[string]any{"type": "string"},
+						"password":        map[string]any{"type": "string", "description": "Must be unique per tsubasa inbound (up to 64 clients)."},
 						"flow":            map[string]any{"type": "string"},
 						"totalBytes":      map[string]any{"type": "integer"},
 						"expiryTime":      map[string]any{"type": "integer"},
@@ -456,7 +465,7 @@ func buildOpenAPISpec() map[string]any {
 				"post": makeOp(opOpts{summary: "Generate Shadowsocks 2022 server password for chosen cipher", tag: "Inbounds", scope: "admin", hasBody: true, bodyOpt: true}),
 			},
 			"/api/clients": map[string]any{
-				"get":  makeOp(opOpts{summary: "List global clients (including per-inbound flowOverrides)", tag: "Clients", scope: "readonly"}),
+				"get":  makeOp(opOpts{summary: "List global clients", tag: "Clients", scope: "readonly", respDesc: "Clients with per-inbound flowOverrides and read-only tunnelIps (tsubasa inbound ID to assigned IPv4 address without prefix)."}),
 				"post": makeOp(opOpts{summary: "Create global client", tag: "Clients", scope: "admin", bodyRef: "ClientInput"}),
 			},
 			"/api/clients/{id}": map[string]any{
@@ -478,7 +487,13 @@ func buildOpenAPISpec() map[string]any {
 				}),
 			},
 			"/api/clients/{id}/links": map[string]any{
-				"get": makeOp(opOpts{summary: "Get client subscription URLs and generated node share links", tag: "Clients", scope: "admin", params: []map[string]any{idParam}}),
+				"get": makeOp(opOpts{
+					summary:  "Get client subscription URLs and generated node share links",
+					tag:      "Clients",
+					scope:    "admin",
+					params:   []map[string]any{idParam},
+					respDesc: "obj.rawBase64 includes tsubasa:// links alongside other protocols. For tsubasa, obj.linkItems[].yamabikoConfig is a complete single-node TOML with the client's assigned tun-addr, FEC and obfuscation settings. Clash and sing-box omit tsubasa.",
+				}),
 			},
 		},
 	}

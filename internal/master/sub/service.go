@@ -25,15 +25,16 @@ func NewService(gdb *gorm.DB) *Service {
 }
 
 type ShareLinkItem struct {
-	CoreType      proto.CoreType     `json:"coreType"`
-	NodeID        uint               `json:"nodeId"`
-	NodeName      string             `json:"nodeName"`
-	InboundID     uint               `json:"inboundId"`
-	InboundRemark string             `json:"inboundRemark"`
-	Protocol      proto.ProtocolType `json:"protocol"`
-	Port          int                `json:"port"`
-	Link          string             `json:"link"`
-	ClashConfig   string             `json:"clashConfig,omitempty"`
+	CoreType       proto.CoreType     `json:"coreType"`
+	NodeID         uint               `json:"nodeId"`
+	NodeName       string             `json:"nodeName"`
+	InboundID      uint               `json:"inboundId"`
+	InboundRemark  string             `json:"inboundRemark"`
+	Protocol       proto.ProtocolType `json:"protocol"`
+	Port           int                `json:"port"`
+	Link           string             `json:"link"`
+	ClashConfig    string             `json:"clashConfig,omitempty"`
+	YamabikoConfig string             `json:"yamabikoConfig,omitempty"`
 }
 
 type SubscriptionBundle struct {
@@ -69,10 +70,10 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 	}
 
 	ibIDs := make([]uint, len(links))
-	flowByInbound := make(map[uint]string, len(links))
+	bindingByInbound := make(map[uint]model.ClientInbound, len(links))
 	for i, lk := range links {
 		ibIDs[i] = lk.InboundID
-		flowByInbound[lk.InboundID] = lk.FlowOverride
+		bindingByInbound[lk.InboundID] = lk
 	}
 
 	var inbounds []model.Inbound
@@ -112,32 +113,38 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 		usedNames[remark] = true
 		usedNames[remark+" (ShadowTLS)"] = true
 
-		uri := ""
-		if !exclude["raw"] {
-			uri = buildShareLink(ib, cl, host, flow, remark)
-		}
-		clashCfg := ""
-		if !exclude["clash"] {
-			clashCfg = buildClashConfig(ib, cl, host, flow, remark)
-		}
+		var uri, clashCfg, yamabikoCfg string
 		var sbItems []map[string]any
-		if !exclude["singbox"] {
-			sbItems = buildSingboxOutbounds(ib, cl, host, flow, remark)
+		if ib.Protocol == proto.ProtocolTsubasa {
+			if !exclude["raw"] {
+				uri, yamabikoCfg = buildTsubasaShare(ib, cl.Password, bindingByInbound[ib.ID].TunnelIP, host, remark)
+			}
+		} else {
+			if !exclude["raw"] {
+				uri = buildShareLink(ib, cl, host, flow, remark)
+			}
+			if !exclude["clash"] {
+				clashCfg = buildClashConfig(ib, cl, host, flow, remark)
+			}
+			if !exclude["singbox"] {
+				sbItems = buildSingboxOutbounds(ib, cl, host, flow, remark)
+			}
 		}
 		if uri != "" {
 			bundle.Links = append(bundle.Links, uri)
 		}
 		if uri != "" || clashCfg != "" || len(sbItems) > 0 {
 			bundle.LinkItems = append(bundle.LinkItems, ShareLinkItem{
-				CoreType:      ib.CoreType,
-				NodeID:        node.ID,
-				NodeName:      node.Name,
-				InboundID:     ib.ID,
-				InboundRemark: displayRemark,
-				Protocol:      ib.Protocol,
-				Port:          ib.Port,
-				Link:          uri,
-				ClashConfig:   clashCfg,
+				CoreType:       ib.CoreType,
+				NodeID:         node.ID,
+				NodeName:       node.Name,
+				InboundID:      ib.ID,
+				InboundRemark:  displayRemark,
+				Protocol:       ib.Protocol,
+				Port:           ib.Port,
+				Link:           uri,
+				ClashConfig:    clashCfg,
+				YamabikoConfig: yamabikoCfg,
 			})
 		}
 		if len(sbItems) > 0 {
@@ -151,7 +158,7 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 			continue
 		}
 		flow := cl.Flow
-		if ov := flowByInbound[ib.ID]; ov == "none" {
+		if ov := bindingByInbound[ib.ID].FlowOverride; ov == "none" {
 			flow = ""
 		} else if ov != "" {
 			flow = ov

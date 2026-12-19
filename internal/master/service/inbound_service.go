@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 
 	"github.com/hurried9326/mcui/internal/master/model"
@@ -12,6 +13,7 @@ import (
 	"github.com/hurried9326/mcui/pkg/mieru"
 	"github.com/hurried9326/mcui/pkg/netutil"
 	"github.com/hurried9326/mcui/pkg/proto"
+	"github.com/hurried9326/mcui/pkg/tsubasa"
 	"gorm.io/gorm"
 )
 
@@ -56,6 +58,8 @@ type MoveInboundInput struct {
 
 func isProtocolSupportedByCore(coreType proto.CoreType, protocol proto.ProtocolType) bool {
 	switch coreType {
+	case proto.CoreTsubasa:
+		return protocol == proto.ProtocolTsubasa
 	case proto.CoreMita:
 		return protocol == proto.ProtocolMieru
 	case proto.CoreXray:
@@ -89,7 +93,7 @@ func validateInboundInput(in InboundInput) error {
 	}
 	switch in.Protocol {
 	case proto.ProtocolVLESS, proto.ProtocolVMess, proto.ProtocolTrojan, proto.ProtocolShadowsocks, proto.ProtocolMieru,
-		proto.ProtocolHysteria2, proto.ProtocolTUIC, proto.ProtocolAnyTLS, proto.ProtocolNaive:
+		proto.ProtocolHysteria2, proto.ProtocolTUIC, proto.ProtocolAnyTLS, proto.ProtocolNaive, proto.ProtocolTsubasa:
 	default:
 		return fmt.Errorf("unsupported protocol %q", in.Protocol)
 	}
@@ -105,11 +109,20 @@ func validateInboundInput(in InboundInput) error {
 	if !isProtocolSupportedByCore(ct, in.Protocol) {
 		return fmt.Errorf("protocol %q is incompatible with core %q", in.Protocol, ct)
 	}
-	if ct == proto.CoreMita {
-		_, _, _, _, err := mieru.Parse(in.Settings, in.StreamSettings, in.Port)
-		if err != nil {
-			return err
+	if ct == proto.CoreTsubasa {
+		if listen := strings.TrimSpace(in.Listen); listen != "" && net.ParseIP(listen) == nil {
+			return errors.New("Tsubasa listen must be an IP address")
 		}
+		if len(in.StreamSettings) > 0 {
+			var stream struct{ Network, Security string }
+			if json.Unmarshal(in.StreamSettings, &stream) != nil || (stream.Network != "" && stream.Network != "udp") || (stream.Security != "" && stream.Security != "none") {
+				return errors.New("Tsubasa requires UDP with native security")
+			}
+		}
+	}
+	if ct == proto.CoreMita || ct == proto.CoreTsubasa {
+		_, _, err := inboundPortRange(ct, in.Port, in.Settings, in.StreamSettings)
+		return err
 	} else {
 		var settings map[string]any
 		if len(in.Settings) > 0 {
@@ -222,22 +235,43 @@ func normalizeMieruPort(in *InboundInput) {
 	}
 }
 
+func inboundPortRange(core proto.CoreType, port int, settings, stream []byte) (int, int, error) {
+	switch core {
+	case proto.CoreMita:
+		_, _, start, end, err := mieru.Parse(settings, stream, port)
+		return start, end, err
+	case proto.CoreTsubasa:
+		cfg, err := tsubasa.Parse(settings)
+		if err != nil {
+			return 0, 0, err
+		}
+		return port, max(port, cfg.PortEnd), cfg.ValidatePort(port)
+	default:
+		return port, port, nil
+	}
+}
+
+var errPortConflict = errors.New("port range conflicts with inbound")
+
 func (s *InboundService) checkPortConflicts(in InboundInput, exclude uint) error {
+	start, end, err := inboundPortRange(in.CoreType, in.Port, in.Settings, in.StreamSettings)
+	if err != nil {
+		return err
+	}
 	var existing []model.Inbound
 	if err := s.db.Where("node_id = ? AND id <> ?", in.NodeID, exclude).Find(&existing).Error; err != nil {
 		return err
 	}
-	start, end := in.Port, in.Port
-	if in.CoreType == proto.CoreMita {
-		_, _, start, end, _ = mieru.Parse(in.Settings, in.StreamSettings, in.Port)
-	}
 	for _, ib := range existing {
-		a, b := ib.Port, ib.Port
-		if ib.CoreType == proto.CoreMita {
-			_, _, a, b, _ = mieru.Parse(json.RawMessage(ib.Settings), json.RawMessage(ib.StreamSettings), ib.Port)
+		if in.CoreType == proto.CoreTsubasa && ib.CoreType == proto.CoreTsubasa {
+			return errors.New("only one Tsubasa inbound is allowed per node")
+		}
+		a, b, err := inboundPortRange(ib.CoreType, ib.Port, []byte(ib.Settings), []byte(ib.StreamSettings))
+		if err != nil {
+			return fmt.Errorf("invalid port range on inbound %q: %w", ib.Remark, err)
 		}
 		if start <= b && a <= end {
-			return fmt.Errorf("port range conflicts with inbound %q", ib.Remark)
+			return fmt.Errorf("%w %q", errPortConflict, ib.Remark)
 		}
 	}
 	return nil
@@ -295,7 +329,59 @@ func (s *InboundService) ListInbounds(nodeID uint) ([]model.Inbound, error) {
 	return list, nil
 }
 
+// SQLite transactions start deferred. Take the writer lock before reading the
+// source or checking overlapping ranges, even when the node has no inbounds.
+func inboundWrite(db *gorm.DB, fn func(tx *gorm.DB) error) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("UPDATE inbounds SET id = id WHERE 0").Error; err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+func (s *InboundService) writeAndSync(ctx context.Context, id uint, change func(*InboundService, model.Inbound) (*model.Inbound, error)) (*model.Inbound, error) {
+	var ib *model.Inbound
+	var before model.Inbound
+	err := inboundWrite(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+		if id != 0 {
+			if err := tx.First(&before, id).Error; err != nil {
+				return err
+			}
+		}
+		var err error
+		ib, err = change(NewInboundService(tx, nil), before)
+		if err != nil {
+			return err
+		}
+		if ib.CoreType == proto.CoreTsubasa {
+			return ensureTsubasaBindings(tx, ib.ID, ib.Settings)
+		}
+		if before.CoreType == proto.CoreTsubasa {
+			return tx.Model(&model.ClientInbound{}).Where("inbound_id = ?", ib.ID).Update("tunnel_ip", "").Error
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	nodes := []uint{ib.NodeID}
+	if before.ID == ib.ID && before.NodeID != ib.NodeID {
+		nodes = []uint{before.NodeID, ib.NodeID}
+	}
+	syncResult := reconcileNodes(ctx, s.db, s.reconcile, nodes)
+	ib.SyncStatus = syncResult.SyncStatus
+	ib.SyncErrors = syncResult.SyncErrors
+	return ib, nil
+}
+
 func (s *InboundService) CreateInbound(ctx context.Context, in InboundInput) (*model.Inbound, error) {
+	return s.writeAndSync(ctx, 0, func(tx *InboundService, _ model.Inbound) (*model.Inbound, error) {
+		return tx.createInbound(in)
+	})
+}
+
+func (s *InboundService) createInbound(in InboundInput) (*model.Inbound, error) {
 	if in.CoreType == "" {
 		in.CoreType = proto.CoreXray
 	}
@@ -343,6 +429,8 @@ func (s *InboundService) CreateInbound(ctx context.Context, in InboundInput) (*m
 
 	defaultStream := `{"network":"tcp","security":"none"}`
 	switch in.Protocol {
+	case proto.ProtocolTsubasa:
+		defaultStream = `{"network":"udp","security":"none"}`
 	case proto.ProtocolHysteria2, proto.ProtocolTUIC:
 		defaultStream = `{"network":"udp","security":"tls"}`
 	case proto.ProtocolAnyTLS, proto.ProtocolNaive:
@@ -377,18 +465,19 @@ func (s *InboundService) CreateInbound(ctx context.Context, in InboundInput) (*m
 		return nil, err
 	}
 	ib.NodeName = node.Name
-
-	syncResult := reconcileNodes(ctx, s.db, s.reconcile, []uint{ib.NodeID})
-	ib.SyncStatus = syncResult.SyncStatus
-	ib.SyncErrors = syncResult.SyncErrors
 	return &ib, nil
 }
 
 func (s *InboundService) UpdateInbound(ctx context.Context, id uint, in InboundInput) (*model.Inbound, error) {
-	var ib model.Inbound
-	if err := s.db.First(&ib, id).Error; err != nil {
-		return nil, err
+	if id == 0 {
+		return nil, gorm.ErrRecordNotFound
 	}
+	return s.writeAndSync(ctx, id, func(tx *InboundService, ib model.Inbound) (*model.Inbound, error) {
+		return tx.updateInbound(ib, in)
+	})
+}
+
+func (s *InboundService) updateInbound(ib model.Inbound, in InboundInput) (*model.Inbound, error) {
 	if in.NodeID == 0 {
 		in.NodeID = ib.NodeID
 	}
@@ -422,7 +511,6 @@ func (s *InboundService) UpdateInbound(ctx context.Context, id uint, in InboundI
 		return nil, err
 	}
 
-	oldNodeID := ib.NodeID
 	updates := map[string]any{
 		"node_id":   in.NodeID,
 		"core_type": in.CoreType,
@@ -454,16 +542,12 @@ func (s *InboundService) UpdateInbound(ctx context.Context, id uint, in InboundI
 		updates["sniffing"] = string(in.Sniffing)
 	}
 
-	if err := s.db.Model(&model.Inbound{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+	if err := s.db.Model(&model.Inbound{}).Where("id = ?", ib.ID).Updates(updates).Error; err != nil {
 		return nil, err
 	}
-	if err := s.db.First(&ib, id).Error; err != nil {
+	if err := s.db.First(&ib, ib.ID).Error; err != nil {
 		return nil, err
 	}
-
-	syncResult := reconcileNodes(ctx, s.db, s.reconcile, []uint{oldNodeID, ib.NodeID})
-	ib.SyncStatus = syncResult.SyncStatus
-	ib.SyncErrors = syncResult.SyncErrors
 	return &ib, nil
 }
 
@@ -550,11 +634,45 @@ func updateMieruSettingsPortRange(rawSettings string, newPort int) string {
 	return string(out)
 }
 
-func (s *InboundService) CloneInbound(ctx context.Context, id uint, req CloneInboundInput) (*model.Inbound, error) {
-	var src model.Inbound
-	if err := s.db.First(&src, id).Error; err != nil {
-		return nil, err
+// Keep a Tsubasa range's width when relocating it. Check the resulting range,
+// not the source range, against ports already reserved at the destination.
+func relocatedSettings(src model.Inbound, port int) (string, error) {
+	if port == src.Port {
+		return src.Settings, nil
 	}
+	switch src.CoreType {
+	case proto.CoreMita:
+		return updateMieruSettingsPortRange(src.Settings, port), nil
+	case proto.CoreTsubasa:
+		cfg, err := tsubasa.Parse([]byte(src.Settings))
+		if err != nil {
+			return "", err
+		}
+		if err := cfg.ValidatePort(src.Port); err != nil {
+			return "", err
+		}
+		if cfg.PortEnd != 0 {
+			cfg.PortEnd += port - src.Port
+			if err := cfg.ValidatePort(port); err != nil {
+				return "", err
+			}
+			raw, err := json.Marshal(cfg)
+			return string(raw), err
+		}
+	}
+	return src.Settings, nil
+}
+
+func (s *InboundService) CloneInbound(ctx context.Context, id uint, req CloneInboundInput) (*model.Inbound, error) {
+	if id == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return s.writeAndSync(ctx, id, func(tx *InboundService, src model.Inbound) (*model.Inbound, error) {
+		return tx.cloneInbound(src, req)
+	})
+}
+
+func (s *InboundService) cloneInbound(src model.Inbound, req CloneInboundInput) (*model.Inbound, error) {
 	targetNodeID := req.TargetNodeID
 	if targetNodeID == 0 {
 		targetNodeID = src.NodeID
@@ -576,12 +694,16 @@ func (s *InboundService) CloneInbound(ctx context.Context, id uint, req CloneInb
 		return nil, fmt.Errorf("core %q is not installed on node %q", src.CoreType, targetNode.Name)
 	}
 
+	clonedSettings, err := relocatedSettings(src, port)
+	if err != nil {
+		return nil, err
+	}
 	checkIn := InboundInput{
 		NodeID:         targetNodeID,
 		CoreType:       src.CoreType,
 		Port:           port,
 		Protocol:       src.Protocol,
-		Settings:       json.RawMessage(src.Settings),
+		Settings:       json.RawMessage(clonedSettings),
 		StreamSettings: json.RawMessage(src.StreamSettings),
 	}
 	if err := s.checkPortConflicts(checkIn, 0); err != nil {
@@ -608,10 +730,6 @@ func (s *InboundService) CloneInbound(ctx context.Context, id uint, req CloneInb
 	var maxOrder int
 	_ = s.db.Model(&model.Inbound{}).Select("COALESCE(MAX(sort_order), -10)").Scan(&maxOrder).Error
 	suffix, _ := crypto.RandomHex(4)
-	clonedSettings := src.Settings
-	if src.CoreType == proto.CoreMita && port != src.Port {
-		clonedSettings = updateMieruSettingsPortRange(src.Settings, port)
-	}
 	cloned := model.Inbound{
 		NodeID:          targetNodeID,
 		CoreType:        src.CoreType,
@@ -628,60 +746,54 @@ func (s *InboundService) CloneInbound(ctx context.Context, id uint, req CloneInb
 		Sniffing:        src.Sniffing,
 	}
 
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&cloned).Error; err != nil {
-			return err
-		}
-		if req.CopyClients {
-			var links []model.ClientInbound
-			if err := tx.Where("inbound_id = ?", src.ID).Find(&links).Error; err != nil {
-				return err
-			}
-			for _, lk := range links {
-				if err := tx.Create(&model.ClientInbound{
-					ClientID:     lk.ClientID,
-					InboundID:    cloned.ID,
-					FlowOverride: lk.FlowOverride,
-				}).Error; err != nil {
-					return err
-				}
-			}
-			cloned.ClientCount = len(links)
-		}
-		if copyHosts {
-			var rules []model.InboundHostRule
-			if err := tx.Where("inbound_id = ?", src.ID).Order("sort_order ASC, id ASC").Find(&rules).Error; err != nil {
-				return err
-			}
-			for _, r := range rules {
-				r.ID = 0
-				r.InboundID = cloned.ID
-				r.CreatedAt = 0
-				r.UpdatedAt = 0
-				if err := tx.Create(&r).Error; err != nil {
-					return err
-				}
-			}
-			cloned.HostRuleCount = len(rules)
-		}
-		return nil
-	})
-	if err != nil {
+	if err := s.db.Create(&cloned).Error; err != nil {
 		return nil, err
+	}
+	if req.CopyClients {
+		var links []model.ClientInbound
+		if err := s.db.Where("inbound_id = ?", src.ID).Find(&links).Error; err != nil {
+			return nil, err
+		}
+		for _, lk := range links {
+			lk.InboundID = cloned.ID
+			lk.CreatedAt = 0
+			if err := s.db.Create(&lk).Error; err != nil {
+				return nil, err
+			}
+		}
+		cloned.ClientCount = len(links)
+	}
+	if copyHosts {
+		var rules []model.InboundHostRule
+		if err := s.db.Where("inbound_id = ?", src.ID).Order("sort_order ASC, id ASC").Find(&rules).Error; err != nil {
+			return nil, err
+		}
+		for _, r := range rules {
+			r.ID = 0
+			r.InboundID = cloned.ID
+			r.CreatedAt = 0
+			r.UpdatedAt = 0
+			if err := s.db.Create(&r).Error; err != nil {
+				return nil, err
+			}
+		}
+		cloned.HostRuleCount = len(rules)
 	}
 
 	cloned.NodeName = targetNode.Name
-	syncResult := reconcileNodes(ctx, s.db, s.reconcile, []uint{cloned.NodeID})
-	cloned.SyncStatus = syncResult.SyncStatus
-	cloned.SyncErrors = syncResult.SyncErrors
 	return &cloned, nil
 }
 
 func (s *InboundService) MoveInbound(ctx context.Context, id uint, req MoveInboundInput) (*model.Inbound, error) {
-	var ib model.Inbound
-	if err := s.db.First(&ib, id).Error; err != nil {
-		return nil, err
+	if id == 0 {
+		return nil, gorm.ErrRecordNotFound
 	}
+	return s.writeAndSync(ctx, id, func(tx *InboundService, ib model.Inbound) (*model.Inbound, error) {
+		return tx.moveInbound(ib, req)
+	})
+}
+
+func (s *InboundService) moveInbound(ib model.Inbound, req MoveInboundInput) (*model.Inbound, error) {
 	if req.TargetNodeID == 0 {
 		return nil, errors.New("targetNodeId is required")
 	}
@@ -699,32 +811,33 @@ func (s *InboundService) MoveInbound(ctx context.Context, id uint, req MoveInbou
 	}
 
 	nextPort := ib.Port
-	if req.Port > 0 {
+	if req.Port != 0 {
 		nextPort = req.Port
 	}
 	if nextPort < 1 || nextPort > 65535 {
 		return nil, errors.New("port must be between 1 and 65535")
 	}
 
+	nextSettings, err := relocatedSettings(ib, nextPort)
+	if err != nil {
+		return nil, err
+	}
 	checkIn := InboundInput{
 		NodeID:         req.TargetNodeID,
 		CoreType:       ib.CoreType,
 		Port:           nextPort,
 		Protocol:       ib.Protocol,
-		Settings:       json.RawMessage(ib.Settings),
+		Settings:       json.RawMessage(nextSettings),
 		StreamSettings: json.RawMessage(ib.StreamSettings),
 	}
 	if err := s.checkPortConflicts(checkIn, ib.ID); err != nil {
 		return nil, err
 	}
 
-	oldNodeID := ib.NodeID
 	updates := map[string]any{
-		"node_id": req.TargetNodeID,
-		"port":    nextPort,
-	}
-	if ib.CoreType == proto.CoreMita && nextPort != ib.Port {
-		updates["settings"] = updateMieruSettingsPortRange(ib.Settings, nextPort)
+		"node_id":  req.TargetNodeID,
+		"port":     nextPort,
+		"settings": nextSettings,
 	}
 	if remark := strings.TrimSpace(req.Remark); remark != "" {
 		updates["remark"] = remark
@@ -736,9 +849,6 @@ func (s *InboundService) MoveInbound(ctx context.Context, id uint, req MoveInbou
 		return nil, err
 	}
 	ib.NodeName = targetNode.Name
-	syncResult := reconcileNodes(ctx, s.db, s.reconcile, []uint{oldNodeID, ib.NodeID})
-	ib.SyncStatus = syncResult.SyncStatus
-	ib.SyncErrors = syncResult.SyncErrors
 	return &ib, nil
 }
 

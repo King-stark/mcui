@@ -130,6 +130,7 @@ func (s *ReconcileService) BuildDesiredSpec(nodeID uint, coreType proto.CoreType
 			}
 			users = append(users, proto.InboundUserSpec{
 				Email:    cl.Email,
+				TunnelIP: lk.TunnelIP,
 				UUID:     cl.UUID,
 				Password: cl.Password,
 				Flow:     flow,

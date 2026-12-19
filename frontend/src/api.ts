@@ -1,6 +1,6 @@
 import { tr } from './i18n';
 
-export type CoreType = 'xray' | 'sing-box' | 'mita' | (string & {});
+export type CoreType = 'xray' | 'sing-box' | 'mita' | 'tsubasa' | (string & {});
 export type CoreState = 'uninstalled' | 'installing' | 'stopped' | 'running' | 'error';
 export type ProtocolType =
   | 'vless'
@@ -12,6 +12,7 @@ export type ProtocolType =
   | 'anytls'
   | 'naive'
   | 'mieru'
+  | 'tsubasa'
   | (string & {});
 export type ConnectIPFamily = 'ipv4' | 'ipv6';
 
@@ -137,6 +138,7 @@ export interface ClientItem {
   enable: boolean;
   comment: string;
   inboundIds: number[];
+  tunnelIps?: Record<number, string>;
   flowOverrides?: Record<string, string>;
   syncStatus?: 'synced' | 'pending';
   syncErrors?: string[];
@@ -540,6 +542,7 @@ export interface ShareLinkItem {
   port: number;
   link: string;
   clashConfig?: string;
+  yamabikoConfig?: string;
 }
 
 export interface SubscriptionBundle {

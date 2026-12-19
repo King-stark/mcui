@@ -8,6 +8,7 @@ const (
 	CoreXray    CoreType = "xray"
 	CoreMita    CoreType = "mita"
 	CoreSingbox CoreType = "sing-box"
+	CoreTsubasa CoreType = "tsubasa"
 )
 
 type CoreState string
@@ -24,6 +25,7 @@ type ProtocolType string
 
 const (
 	ProtocolMieru       ProtocolType = "mieru"
+	ProtocolTsubasa     ProtocolType = "tsubasa"
 	ProtocolVLESS       ProtocolType = "vless"
 	ProtocolVMess       ProtocolType = "vmess"
 	ProtocolTrojan      ProtocolType = "trojan"
@@ -119,6 +121,7 @@ type CoreActionRequest struct {
 
 type InboundUserSpec struct {
 	Email    string `json:"email"`
+	TunnelIP string `json:"tunnelIp,omitempty"`
 	UUID     string `json:"uuid,omitempty"`
 	Password string `json:"password,omitempty"`
 	Flow     string `json:"flow,omitempty"`

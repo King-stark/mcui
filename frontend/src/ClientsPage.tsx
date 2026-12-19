@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Alert,
   Button,
   Card,
   DatePicker,
@@ -22,6 +23,7 @@ import {
 import {
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   HistoryOutlined,
   KeyOutlined,
@@ -47,7 +49,7 @@ import {
   type SubAccessLogItem,
   type SubscriptionBundle,
 } from './api';
-import { formatProtocolLabel, getCoreDescriptor } from './cores';
+import { formatInboundPort, formatProtocolLabel, getCoreDescriptor } from './cores';
 import { tr, useI18n } from './i18n';
 
 interface ClientFormValues {
@@ -97,7 +99,7 @@ export default function ClientsPage() {
   const [subModal, setSubModal] = useState<SubscriptionBundle | null>(null);
   const [subLogsClient, setSubLogsClient] = useState<ClientItem | null>(null);
   const [appendNodeSuffix, setAppendNodeSuffix] = useState(false);
-  const [nodeFormats, setNodeFormats] = useState<Record<string, 'link' | 'clash'>>({});
+  const [showNodeConfig, setShowNodeConfig] = useState<Record<string, boolean>>({});
   const [form] = Form.useForm<ClientFormValues>();
   const watchedTrafficReset = Form.useWatch('trafficReset', form) ?? 'never';
   const watchedInboundIds = Form.useWatch('inboundIds', form) ?? [];
@@ -150,6 +152,8 @@ export default function ClientsPage() {
     return m;
   }, [inbounds]);
 
+  const selectedTsubasa = watchedInboundIds.filter((id) => inboundMap.get(id)?.protocol === 'tsubasa');
+
   const inboundGroupedOptions = useMemo(() => {
     const byNode = new Map<string, { label: string; value: number; inbound: InboundItem }[]>();
     for (const ib of inbounds) {
@@ -157,7 +161,7 @@ export default function ClientsPage() {
       const coreName = getCoreDescriptor(ib.coreType).name;
       const arr = byNode.get(groupName) ?? [];
       arr.push({
-        label: `[${groupName}] ${ib.remark} (${coreName} · ${formatProtocolLabel(ib.protocol)} :${ib.port})`,
+        label: `[${groupName}] ${ib.remark} (${coreName} · ${formatProtocolLabel(ib.protocol)} :${formatInboundPort(ib)})`,
         value: ib.id,
         inbound: ib,
       });
@@ -326,7 +330,7 @@ export default function ClientsPage() {
   const openSubModal = async (cl: ClientItem) => {
     try {
       const bundle = await apiRequest<SubscriptionBundle>(`/api/clients/${cl.id}/links`);
-      setNodeFormats({});
+      setShowNodeConfig({});
       setSubModal(bundle);
     } catch (e) {
       message.error(e instanceof Error ? e.message : tx('获取订阅链接失败', 'Failed to fetch subscription links'));
@@ -441,7 +445,8 @@ export default function ClientsPage() {
                   const ib = inboundMap.get(id);
                   if (!ib) return `Inbound #${id}`;
                   const coreName = getCoreDescriptor(ib.coreType).name;
-                  return `[${coreName}] ${ib.nodeName || `#${ib.nodeId}`} · ${ib.remark} (${formatProtocolLabel(ib.protocol)} :${ib.port})`;
+                  const ip = r.tunnelIps?.[id];
+                  return `[${coreName}] ${ib.nodeName || `#${ib.nodeId}`} · ${ib.remark} (${formatProtocolLabel(ib.protocol)} :${formatInboundPort(ib)})${ip ? ` · TUN ${ip}` : ''}`;
                 };
                 return (
                   <Space size={[4, 4]} wrap>
@@ -651,13 +656,32 @@ export default function ClientsPage() {
                     <span style={{ fontWeight: 500 }}>{ib.remark}</span>
                     <Tag style={{ marginInlineEnd: 0 }}>{formatProtocolLabel(ib.protocol)}</Tag>
                     <Typography.Text type="secondary" className="mono" style={{ fontSize: 12 }}>
-                      :{ib.port}
+                      :{formatInboundPort(ib)}
                     </Typography.Text>
                   </Space>
                 );
               }}
             />
           </Form.Item>
+
+          {selectedTsubasa.length > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title={tx('变更用户会重启 Tsubasa，且该内核不支持按用户统计流量或执行流量配额', 'User changes restart Tsubasa. Per-user traffic metering and quotas are not supported.')}
+              description={
+                <Space orientation="vertical" size={4}>
+                  {tx('同一入站最多 64 个客户端，密码不能重复。绑定时自动分配固定 IPv4。', 'Up to 64 clients per inbound. Passwords must be unique. Fixed IPv4 addresses are assigned on binding.')}
+                  {selectedTsubasa.map((id) => {
+                    const ip = editing?.tunnelIps?.[id];
+                    const ib = inboundMap.get(id);
+                    return ip && ib && <Tag key={id}>{ib.nodeName || `#${ib.nodeId}`} · {ib.remark} · TUN {ip}</Tag>;
+                  })}
+                </Space>
+              }
+            />
+          )}
 
           <div className="mcui-form-grid-2-1">
             <Form.Item name="uuid" label={tx('UUID (VLESS / VMess 等)', 'UUID (VLESS / VMess, etc.)')}>
@@ -731,7 +755,7 @@ export default function ClientsPage() {
             );
           })()}
 
-          <Form.Item name="password" label={tx('连接密码 (Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru)', 'Password (Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru)')}>
+          <Form.Item name="password" label={tx('连接密码 (Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru / Tsubasa)', 'Password (Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru / Tsubasa)')}>
             <Input className="mono" placeholder={tx('新建时留空可由服务端安全生成', 'Leave blank on create to auto-generate')} />
           </Form.Item>
 
@@ -776,7 +800,7 @@ export default function ClientsPage() {
         open={!!subModal}
         onCancel={() => {
           setSubModal(null);
-          setNodeFormats({});
+          setShowNodeConfig({});
         }}
         footer={null}
         width={640}
@@ -841,6 +865,17 @@ export default function ClientsPage() {
               </div>
             </div>
 
+            {subLinkItems.some((item) => item.protocol === 'tsubasa') && (
+              <Alert
+                type="info"
+                showIcon
+                title={tx(
+                  '首次使用请下载 Yamabiko TOML。tsubasa:// 不含隧道地址和 FEC 设置，Clash 和 sing-box 订阅不含 Tsubasa。',
+                  'Download the Yamabiko TOML for initial setup. The tsubasa:// link omits tunnel IP and FEC. Clash and sing-box subscriptions exclude Tsubasa.',
+                )}
+              />
+            )}
+
             <div>
               <Typography.Text strong>{tx(`单节点直连分享链接 (${subLinkItems.length}):`, `Direct Node Share Links (${subLinkItems.length}):`)}</Typography.Text>
               {subLinkItems.length === 0 ? (
@@ -861,9 +896,11 @@ export default function ClientsPage() {
                     const coreType = item.coreType || inboundMap.get(item.inboundId)?.coreType;
                     const coreMeta = coreType ? getCoreDescriptor(coreType) : null;
                     const itemKey = `${item.inboundId || 'item'}-${idx}`;
-                    const hasClash = Boolean(item.clashConfig);
-                    const format = hasClash && nodeFormats[itemKey] === 'clash' ? 'clash' : 'link';
-                    const displayValue = format === 'clash' ? item.clashConfig || '' : item.link;
+                    const config = item.yamabikoConfig || item.clashConfig;
+                    const configLabel = item.yamabikoConfig ? 'Yamabiko TOML' : tx('Clash 配置', 'Clash Config');
+                    const showingConfig = Boolean(config && showNodeConfig[itemKey]);
+                    const displayValue = showingConfig && config ? config : item.link;
+                    const copyLabel = showingConfig ? configLabel : tx('节点链接', 'Node link');
                     const tooltipTitle = [
                       inboundLabel,
                       nodeLabel,
@@ -916,25 +953,25 @@ export default function ClientsPage() {
                           <span className="client-share-link-action">
                             <Tooltip
                               title={
-                                hasClash
-                                  ? format === 'clash'
+                                config
+                                  ? showingConfig
                                     ? tx('切回标准分享链接', 'Switch to standard share link')
-                                    : tx('切换为 Clash (Mihomo) 节点配置', 'Switch to Clash (Mihomo) proxy config')
+                                    : tx(`切换为 ${configLabel}`, `Switch to ${configLabel}`)
                                   : tx('当前协议或传输方式暂不支持 Clash 配置', 'Clash config is not supported for this protocol or transport')
                               }
                             >
                               <Button
                                 size="small"
                                 icon={<SwapOutlined />}
-                                disabled={!hasClash}
+                                disabled={!config}
                                 onClick={() =>
-                                  setNodeFormats((prev) => ({
+                                  setShowNodeConfig((prev) => ({
                                     ...prev,
-                                    [itemKey]: format === 'clash' ? 'link' : 'clash',
+                                    [itemKey]: !prev[itemKey],
                                   }))
                                 }
                               >
-                                {format === 'clash' ? tx('分享链接', 'Share Link') : tx('Clash 配置', 'Clash Config')}
+                                {showingConfig ? tx('分享链接', 'Share Link') : configLabel}
                               </Button>
                             </Tooltip>
                           </span>
@@ -942,11 +979,11 @@ export default function ClientsPage() {
                         <div
                           style={{
                             display: 'flex',
-                            alignItems: format === 'clash' ? 'flex-start' : 'center',
+                            alignItems: showingConfig ? 'flex-start' : 'center',
                             gap: 8,
                           }}
                         >
-                          {format === 'clash' ? (
+                          {showingConfig ? (
                             <pre
                               className="mono"
                               style={{
@@ -978,8 +1015,21 @@ export default function ClientsPage() {
                               {item.link}
                             </span>
                           )}
-                          <Tooltip title={format === 'clash' ? tx('复制 Clash 配置', 'Copy Clash config') : tx('复制节点链接', 'Copy node link')}>
+                          {item.yamabikoConfig && (
+                            <Tooltip title={tx('下载 yamabiko.toml', 'Download yamabiko.toml')}>
+                              <Button
+                                aria-label={tx('下载 yamabiko.toml', 'Download yamabiko.toml')}
+                                size="small"
+                                type="link"
+                                icon={<DownloadOutlined />}
+                                download="yamabiko.toml"
+                                href={`data:application/toml;charset=utf-8,${encodeURIComponent(item.yamabikoConfig)}`}
+                              />
+                            </Tooltip>
+                          )}
+                          <Tooltip title={tx(`复制${copyLabel}`, `Copy ${copyLabel}`)}>
                             <Button
+                              aria-label={tx(`复制${copyLabel}`, `Copy ${copyLabel}`)}
                               size="small"
                               type="link"
                               style={{ flexShrink: 0 }}
@@ -987,7 +1037,7 @@ export default function ClientsPage() {
                               onClick={async () => {
                                 try {
                                   await copyToClipboard(displayValue);
-                                  message.success(format === 'clash' ? tx('Clash 配置已复制', 'Clash config copied') : tx('节点链接已复制', 'Node link copied'));
+                                  message.success(tx(`${copyLabel}已复制`, `${copyLabel} copied`));
                                 } catch (e) {
                                   message.error(e instanceof Error ? e.message : tx('复制失败', 'Copy failed'));
                                 }
