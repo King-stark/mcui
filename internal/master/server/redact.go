@@ -130,6 +130,7 @@ func isSecretFieldKey(key, parentKey string) bool {
 	lk := strings.ToLower(strings.TrimSpace(key))
 	switch lk {
 	case "password",
+		"pass",
 		"privatekey",
 		"private_key",
 		"presharedkey",

@@ -47,6 +47,7 @@ const STANDARD_PROTOCOLS: CoreProtocolOption[] = [
   { value: 'trojan', label: 'Trojan', usesTransport: true, usesSecurity: true },
   { value: 'vmess', label: 'VMess', usesTransport: true, usesSecurity: true },
   { value: 'shadowsocks', label: 'Shadowsocks', usesTransport: false, usesSecurity: false },
+  { value: 'socks', label: 'SOCKS5', usesTransport: false, usesSecurity: false },
 ];
 
 const SINGBOX_PROTOCOLS: CoreProtocolOption[] = [
@@ -58,6 +59,7 @@ const SINGBOX_PROTOCOLS: CoreProtocolOption[] = [
   { value: 'trojan', label: 'Trojan', usesTransport: true, usesSecurity: true },
   { value: 'vmess', label: 'VMess', usesTransport: true, usesSecurity: true },
   { value: 'naive', label: 'NaiveProxy', usesTransport: false, usesSecurity: true },
+  { value: 'socks', label: 'SOCKS5', usesTransport: false, usesSecurity: false },
 ];
 
 const CORE_ORDER: string[] = ['xray', 'sing-box', 'mita', 'tsubasa'];
@@ -99,7 +101,7 @@ export function getCoreDescriptor(coreType?: CoreType | null, tx: TxFn = tr): Co
         ss2022SingleUserChaCha: true,
         realityKeyGen: true,
         ss2022KeyGen: true,
-        structuredProtocols: ['vless', 'trojan', 'vmess', 'shadowsocks'],
+        structuredProtocols: STANDARD_PROTOCOLS.map((p) => p.value),
       },
     };
   }
@@ -133,7 +135,7 @@ export function getCoreDescriptor(coreType?: CoreType | null, tx: TxFn = tr): Co
         ss2022SingleUserChaCha: true,
         realityKeyGen: true,
         ss2022KeyGen: true,
-        structuredProtocols: ['hysteria2', 'tuic', 'anytls', 'vless', 'shadowsocks', 'trojan', 'vmess', 'naive'],
+        structuredProtocols: SINGBOX_PROTOCOLS.map((p) => p.value),
       },
     };
   }
@@ -225,7 +227,7 @@ export function getCoreDescriptor(coreType?: CoreType | null, tx: TxFn = tr): Co
       ss2022SingleUserChaCha: false,
       realityKeyGen: true,
       ss2022KeyGen: true,
-      structuredProtocols: ['vless', 'trojan', 'vmess', 'shadowsocks'],
+      structuredProtocols: STANDARD_PROTOCOLS.map((p) => p.value),
     },
   };
 }
@@ -347,6 +349,7 @@ export function formatProtocolLabel(protocol: string): string {
     vmess: 'VMess',
     trojan: 'Trojan',
     shadowsocks: 'Shadowsocks',
+    socks: 'SOCKS5',
     hysteria2: 'Hysteria2',
     tuic: 'TUIC',
     anytls: 'AnyTLS',

@@ -56,7 +56,7 @@ flowchart TD
 - **依赖**：Phase 3（节点已安装所需 Core）
 - **核心交付**：
   - `ReconcileService`：汇总某节点某 Core 下所有启用的 `Inbound` 及其绑定的活跃 `Client`（未禁用、未超额、未过期），分别合并 Xray 的 `NodeXrayConfig` 与 sing-box 的端点、出站、路由、DNS 和 SRS 规则集配置，组装 `DesiredCoreSpec` 推送给 Agent；若节点离线则标记 `ConfigDirty = true`，在节点重连时自动全量对账。
-  - `InboundService`：入站 CRUD（Tsubasa / Mieru / VLESS / VMess / Trojan / Shadowsocks + Reality / TLS / WS / gRPC / XHTTP）、Reality 密钥对生成、端口冲突校验。
+  - `InboundService`：入站 CRUD（Tsubasa / Mieru / SOCKS5 / VLESS / VMess / Trojan / Shadowsocks）、按协议配置 Reality / TLS / WS / gRPC / XHTTP、Reality 密钥对生成、端口冲突校验。
   - `XrayConfigService`：按节点独立管理 Xray `outbounds` 与 `routing` 配置、校验 `mcui-api` 保留标签与引用完整性、支持恢复默认并触发对账。
   - `SingboxConfigService`：按节点独立管理 sing-box `endpoints`、`outbounds`、`route`、`dns` 与 `rule_set`，Agent 通过当前内核预检后再应用。
   - `ClientService`：全局客户端 CRUD、多节点入站绑定（`client_inbounds`）、流量清零、超额/到期自动停用并触发关联节点同步。

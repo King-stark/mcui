@@ -61,7 +61,7 @@ func RenderConfigWithCertificateDir(spec proto.DesiredCoreSpec, apiPort int, man
 			}
 			seenInboundTags[tag] = struct{}{}
 		}
-		if skipEmptySS2022Inbound(ib) {
+		if skipInbound(ib) {
 			continue
 		}
 		entry, err := renderInbound(ib, managedCertDir)
@@ -142,7 +142,10 @@ func RenderConfigWithCertificateDir(spec proto.DesiredCoreSpec, apiPort int, man
 	return raw, hex.EncodeToString(sum[:16]), nil
 }
 
-func skipEmptySS2022Inbound(ib proto.InboundSpec) bool {
+func skipInbound(ib proto.InboundSpec) bool {
+	if ib.Protocol == proto.ProtocolSOCKS {
+		return len(ib.Users) == 0
+	}
 	// Xray falls back to single-user SS2022 when no clients are present.
 	if ib.Protocol != proto.ProtocolShadowsocks || len(ib.Users) != 0 {
 		return false
@@ -359,6 +362,17 @@ func renderInbound(ib proto.InboundSpec, managedCertDirs ...string) (map[string]
 			})
 		}
 		baseSettings["clients"] = clients
+
+	case proto.ProtocolSOCKS:
+		// Never pass through raw authentication settings or unmanaged accounts.
+		udp, _ := baseSettings["udp"].(bool)
+		for _, u := range ib.Users {
+			if u.Email == "" || u.Password == "" {
+				return nil, fmt.Errorf("SOCKS5 requires a username and password")
+			}
+			clients = append(clients, map[string]any{"user": u.Email, "pass": u.Password})
+		}
+		baseSettings = map[string]any{"auth": "password", "accounts": clients, "udp": udp}
 
 	case proto.ProtocolShadowsocks:
 		method, _ := baseSettings["method"].(string)

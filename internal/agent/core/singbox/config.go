@@ -196,7 +196,7 @@ func renderEndpoints(raw json.RawMessage) ([]map[string]any, error) {
 }
 
 func skipInbound(ib proto.InboundSpec) bool {
-	if ib.Protocol == proto.ProtocolShadowsocks {
+	if ib.Protocol == proto.ProtocolShadowsocks || ib.Protocol == proto.ProtocolSOCKS {
 		return len(ib.Users) == 0
 	}
 	return false
@@ -411,20 +411,26 @@ func renderInbound(ib proto.InboundSpec, certDir, managedCertDir string) ([]map[
 		out["tls"] = tlsObj
 		return []map[string]any{out}, nil
 
-	case proto.ProtocolNaive:
+	case proto.ProtocolNaive, proto.ProtocolSOCKS:
 		users := make([]map[string]any, 0, len(ib.Users))
 		for _, u := range ib.Users {
+			if ib.Protocol == proto.ProtocolSOCKS && (u.Email == "" || u.Password == "") {
+				return nil, errors.New("SOCKS5 requires a username and password")
+			}
 			users = append(users, map[string]any{
 				"username": u.Email,
 				"password": userPassword(u),
 			})
 		}
 		out := map[string]any{
-			"type":        "naive",
+			"type":        string(ib.Protocol),
 			"tag":         ib.Tag,
 			"listen":      listen,
 			"listen_port": ib.Port,
 			"users":       users,
+		}
+		if ib.Protocol == proto.ProtocolSOCKS {
+			return []map[string]any{out}, nil
 		}
 		tlsObj, err := renderTLS(ib.Tag, security, stream, certDir, managedCertDir, true, nil)
 		if err != nil {

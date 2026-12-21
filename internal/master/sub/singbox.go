@@ -85,6 +85,21 @@ func buildSingboxOutbounds(ib model.Inbound, cl model.Client, host, flow, remark
 			"tls":         singboxClientTLS(stream, true, nil),
 		}}
 
+	case proto.ProtocolSOCKS:
+		ob := map[string]any{
+			"type":        "socks",
+			"version":     "5",
+			"tag":         remark,
+			"server":      server,
+			"server_port": ib.Port,
+			"username":    cl.Email,
+			"password":    cl.Password,
+		}
+		if ib.CoreType != proto.CoreSingbox && !boolField(settings, "udp") {
+			ob["network"] = "tcp"
+		}
+		return []map[string]any{ob}
+
 	case proto.ProtocolNaive:
 		return []map[string]any{{
 			"type":        "naive",

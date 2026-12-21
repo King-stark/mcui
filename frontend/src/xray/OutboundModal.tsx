@@ -296,7 +296,7 @@ export default function OutboundModal({
               <Text strong>
                 {tx('通过分享链接解析 JSON / 表单配置', 'Parse JSON / Form Config from Share Link')}
               </Text>
-              <Tag color="blue">vless / vmess / trojan / ss / hy2 / wg / socks / http</Tag>
+              <Tag color="blue">vless / vmess / trojan / ss / hy2 / wg / socks5 / socks / http</Tag>
             </Space>
             <Space.Compact style={{ width: '100%' }}>
               <Input

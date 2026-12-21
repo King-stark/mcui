@@ -30,6 +30,7 @@ const (
 	ProtocolVMess       ProtocolType = "vmess"
 	ProtocolTrojan      ProtocolType = "trojan"
 	ProtocolShadowsocks ProtocolType = "shadowsocks"
+	ProtocolSOCKS       ProtocolType = "socks"
 	ProtocolHysteria2   ProtocolType = "hysteria2"
 	ProtocolTUIC        ProtocolType = "tuic"
 	ProtocolAnyTLS      ProtocolType = "anytls"

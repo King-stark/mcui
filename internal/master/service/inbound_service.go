@@ -64,7 +64,7 @@ func isProtocolSupportedByCore(coreType proto.CoreType, protocol proto.ProtocolT
 		return protocol == proto.ProtocolMieru
 	case proto.CoreXray:
 		switch protocol {
-		case proto.ProtocolVLESS, proto.ProtocolVMess, proto.ProtocolTrojan, proto.ProtocolShadowsocks:
+		case proto.ProtocolVLESS, proto.ProtocolVMess, proto.ProtocolTrojan, proto.ProtocolShadowsocks, proto.ProtocolSOCKS:
 			return true
 		}
 		return false
@@ -72,7 +72,7 @@ func isProtocolSupportedByCore(coreType proto.CoreType, protocol proto.ProtocolT
 		switch protocol {
 		case proto.ProtocolHysteria2, proto.ProtocolTUIC, proto.ProtocolAnyTLS,
 			proto.ProtocolVLESS, proto.ProtocolShadowsocks, proto.ProtocolTrojan,
-			proto.ProtocolVMess, proto.ProtocolNaive:
+			proto.ProtocolVMess, proto.ProtocolNaive, proto.ProtocolSOCKS:
 			return true
 		}
 		return false
@@ -92,7 +92,7 @@ func validateInboundInput(in InboundInput) error {
 		return errors.New("connectIpFamily must be ipv4 or ipv6")
 	}
 	switch in.Protocol {
-	case proto.ProtocolVLESS, proto.ProtocolVMess, proto.ProtocolTrojan, proto.ProtocolShadowsocks, proto.ProtocolMieru,
+	case proto.ProtocolVLESS, proto.ProtocolVMess, proto.ProtocolTrojan, proto.ProtocolShadowsocks, proto.ProtocolSOCKS, proto.ProtocolMieru,
 		proto.ProtocolHysteria2, proto.ProtocolTUIC, proto.ProtocolAnyTLS, proto.ProtocolNaive, proto.ProtocolTsubasa:
 	default:
 		return fmt.Errorf("unsupported protocol %q", in.Protocol)
@@ -136,6 +136,9 @@ func validateInboundInput(in InboundInput) error {
 				return errors.New("streamSettings must be a JSON object")
 			}
 		}
+		if in.Protocol == proto.ProtocolSOCKS {
+			return validateSOCKSInbound(ct, settings, stream)
+		}
 		if ct == proto.CoreSingbox {
 			if err := validateSingboxInbound(in.Protocol, settings, stream); err != nil {
 				return err
@@ -145,6 +148,31 @@ func validateInboundInput(in InboundInput) error {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func validateSOCKSInbound(core proto.CoreType, settings, stream map[string]any) error {
+	for k, v := range settings {
+		switch k {
+		case "auth":
+			if v != "password" {
+				return errors.New("SOCKS5 requires password authentication")
+			}
+		case "udp":
+			if _, ok := v.(bool); !ok || core != proto.CoreXray {
+				return errors.New("SOCKS5 udp must be a boolean and is configurable only on Xray")
+			}
+		default:
+			return fmt.Errorf("unsupported SOCKS5 setting %q; accounts come from bound clients", k)
+		}
+	}
+	for k, v := range stream {
+		if (k == "network" && v == "tcp") || (k == "security" && v == "none") ||
+			(k == "sockopt" && core == proto.CoreXray) {
+			continue
+		}
+		return errors.New("SOCKS5 requires plain TCP without TLS or transport wrappers")
 	}
 	return nil
 }
@@ -357,6 +385,11 @@ func (s *InboundService) writeAndSync(ctx context.Context, id uint, change func(
 		if ib.CoreType == proto.CoreTsubasa {
 			return ensureTsubasaBindings(tx, ib.ID, ib.Settings)
 		}
+		if ib.Protocol == proto.ProtocolSOCKS {
+			if err := validateSOCKSBindings(tx, "inbound_id", ib.ID); err != nil {
+				return err
+			}
+		}
 		if before.CoreType == proto.CoreTsubasa {
 			return tx.Model(&model.ClientInbound{}).Where("inbound_id = ?", ib.ID).Update("tunnel_ip", "").Error
 		}
@@ -382,6 +415,9 @@ func (s *InboundService) CreateInbound(ctx context.Context, in InboundInput) (*m
 }
 
 func (s *InboundService) createInbound(in InboundInput) (*model.Inbound, error) {
+	if in.Protocol == "socks5" {
+		in.Protocol = proto.ProtocolSOCKS
+	}
 	if in.CoreType == "" {
 		in.CoreType = proto.CoreXray
 	}
@@ -478,6 +514,9 @@ func (s *InboundService) UpdateInbound(ctx context.Context, id uint, in InboundI
 }
 
 func (s *InboundService) updateInbound(ib model.Inbound, in InboundInput) (*model.Inbound, error) {
+	if in.Protocol == "socks5" {
+		in.Protocol = proto.ProtocolSOCKS
+	}
 	if in.NodeID == 0 {
 		in.NodeID = ib.NodeID
 	}

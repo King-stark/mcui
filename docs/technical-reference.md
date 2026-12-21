@@ -6,6 +6,7 @@
 
 - [入站协议与参数](#入站协议与参数)
   - [通用编排机制](#通用编排机制)
+  - [SOCKS5 认证入站](#socks5-认证入站)
   - [Xray-core 协议参数](#xray-core-协议参数)
   - [Xray-core 路由与出站配置](#xray-core-路由与出站配置)
   - [sing-box 协议参数](#sing-box-协议参数)
@@ -36,9 +37,17 @@
 - **默认连接 IP**：每个入站可选择 IPv4 或 IPv6，创建时默认 IPv4；入站列表启用开关后方可快捷切换。分享链接及聚合订阅会按此设置选择节点对应的公网 IP；IPv6 分享链接与 Clash 节点名称会以 `[IPv6] <节点名>` 开头，分享弹窗中的节点标签保留原名。节点配置了连接域名时仍优先使用该域名；未配置连接域名且所选类型公网 IP 尚未上报时，该入站不会生成分享链接。此项只决定客户端连接地址，Xray 入站的 `listen` 仍需单独配置为支持 IPv6 的地址，Mieru 则监听所有网络接口。
 - **端口冲突检查**：同一节点下所有入站（含 Mieru 和 Tsubasa 端口范围）会由 Master 自动校验端口区间是否重叠。
 
+### SOCKS5 认证入站
+
+1. 先更新 Master 和节点 Agent。在「入站管理」选择 Xray 或 sing-box，协议选 **SOCKS5**，填写监听地址和端口（例如 `1080`）。建议只监听内网地址或回环地址，必要时通过 Host 规则指定客户端可达的地址和端口。
+2. 在「客户端」创建专用客户端并绑定入站。用户名为客户端标识 `email`，密码为连接密码 `password`（新建时留空自动生成），各为 1–255 字节。禁用、过期、已超额的客户端不会下发；没有活跃客户端时不启动该监听。**SOCKS5 账号密码及代理流量没有协议层加密，不要在不可信网络中裸传，也不要与其他协议共用密码。**
+3. 在客户端分享弹窗复制 `socks5://用户名:密码@主机:端口#备注`，特殊字符会自动编码。如果客户端不识别该链接，可手动填写原始账号密码或使用 Clash / Mihomo YAML、sing-box JSON 订阅。两种内核的出站均能导入 `socks5://` 和 `socks://`。在 Clash、sing-box 订阅中可用 `skip=socks` 或 `skip=socks5` 排除此协议。
+
+API 的 `protocol` 为 `socks`（创建、更新也接受 `socks5`），`streamSettings` 为 `{"network":"tcp","security":"none"}`，不支持 TLS、REALITY 或 WS 等外层封装。`settings` 可留空或填 `{"auth":"password"}`，不能指定匿名认证或手写账号列表。Xray 可选 `settings.udp: true` 开启 UDP 转发，默认关闭；sing-box 原生支持 UDP，无需该字段。UDP 转发需要客户端支持 UDP ASSOCIATE，且防火墙与 NAT 允许访问内核返回的 UDP 中继地址和端口。
+
 ### Xray-core 协议参数
 
-- **支持协议**：`VLESS`、`Trojan`、`VMess`、`Shadowsocks`
+- **支持协议**：`VLESS`、`Trojan`、`VMess`、`Shadowsocks`、[SOCKS5](#socks5-认证入站)
 - **传输层（Network）**：`TCP (Raw)`、`WebSocket (WS)`、`gRPC`、`XHTTP (SplitHTTP)`、`HTTPUpgrade`（均提供可视化表单与 JSON 双模式）。
 - **安全层（Security）**：`REALITY`、`TLS`、`无加密 (None)`。
 - **高级选项（Sniffing / Sockopt / Fallbacks）**：Xray 入站表单内置折叠高级区块，支持可视化配置流量嗅探（`enabled`、`destOverride`、`routeOnly`、`domainsExcluded`）、`streamSettings.sockopt`（`acceptProxyProtocol`、`tcpFastOpen`、`tcpMptcp`、`tproxy`、`mark`、`tcpcongestion`）以及 VLESS / Trojan 回落配置 `settings.fallbacks`（`dest`、`name`、`alpn`、`path`、`xver`）。
@@ -112,6 +121,7 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 
 - **最低版本要求**：`sing-box >= 1.12.0`（推荐 `1.13+` / `1.14+`）。默认从 `hurried9326/singbox_v2ray_api` 获取版本与安装包，包名为 `sing-box-<版本>-linux-<架构>.tar.gz`。可选 `SagerNet/sing-box` 官方源或自定义仓库。Master 使用 GitHub Release Asset 的 SHA-256 校验安装包。
 - **支持协议与特性**：
+  - **[SOCKS5 (`socks`)](#socks5-认证入站)**：使用已绑定的活跃客户端生成 `users`，支持 TCP 和 UDP。
   - **Hysteria 2 (`hysteria2`)**：支持多用户 `users`、`up_mbps` / `down_mbps`（留空则由内核默认 BBR 控制）、`ignore_client_bandwidth`、Salamander 混淆（`obfs`）与可选 `hopPorts`（订阅链接与 Clash 配置自动附带 `mport` / `ports`）。可在入站中打开 Agent 防火墙托管，Linux Agent 会用 nftables 或 iptables 将端口段转发到监听端口，关闭或删除托管后清理 MCUI 规则链。
   - **TUIC v5 (`tuic`)**：支持多用户 `UUID + Password`、拥塞控制（`bbr` / `cubic` / `new_reno`）、`zero_rtt_handshake`、心跳间隔与 `udp_relay_mode`（`native` / `quic`）。
   - **AnyTLS (`anytls`)**：支持多用户 `password` 与自定义 `padding_scheme`（每行一条规则，留空沿用 sing-box 内置策略）。
@@ -251,6 +261,7 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
     - `VMess`（`tcp` / `ws` / `grpc` / `httpupgrade`；支持 `tls` 与无加密；默认 `udp: true`）
     - `Trojan`（`tcp` / `ws` / `grpc` / `httpupgrade`；支持 `tls` 与 `reality`；默认 `udp: true`）
     - `Shadowsocks`（含传统 AEAD、SS 2022 与 ShadowTLS v3 `plugin: shadow-tls`；默认启用 `udp: true`）
+    - `SOCKS5`（`type: socks5`，含 `username`、`password`，`udp` 与服务端能力一致）
     - `Mieru`（`type: mieru`，支持 `TCP` / `UDP` 与 `port-range`；默认启用 `udp: true`，并透传 `multiplexing`、`handshake-mode`、`traffic-pattern`）
   - VLESS + REALITY 的单节点 YAML 与 `?format=clash` 聚合订阅都会在 `reality-opts` 中设置 `support-x25519mlkem768: true`，以兼容要求 X25519MLKEM768 密钥交换的新版 Xray。客户端 Mihomo 内核需支持该选项，并使用带有相应密钥交换能力的指纹（例如 `chrome`）。
   - Xray `v26.7.11` 至 `v26.9.8` 在未设置 `minClientVer` 时会默认拒绝 Mihomo 的 `1.8.2` 客户端版本标记。上述 ML-KEM 选项不能绕过此版本限制；遇到该组合时需升级服务端或调整服务端的 `minClientVer`。

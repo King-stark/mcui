@@ -150,6 +150,7 @@ function buildOutboundFromForm(vals: FormValues, base?: SingboxOutbound | null):
     else delete out.password;
     out.congestion_control = vals.congestion_control || 'bbr';
   } else if (type === 'socks' || type === 'http') {
+    if (type === 'socks') out.version ??= '5';
     if (vals.username?.trim()) out.username = vals.username.trim();
     else delete out.username;
     if (vals.password) out.password = vals.password;
@@ -189,7 +190,7 @@ function buildOutboundFromForm(vals: FormValues, base?: SingboxOutbound | null):
   }
 
   // TLS / REALITY
-  if (vals.tlsEnabled || ['hysteria2', 'tuic', 'anytls'].includes(type)) {
+  if (type !== 'socks' && (vals.tlsEnabled || ['hysteria2', 'tuic', 'anytls'].includes(type))) {
     const tls: Record<string, any> = {
       enabled: true,
       ...(vals.tlsServerName?.trim() ? { server_name: vals.tlsServerName.trim() } : {}),
@@ -330,8 +331,8 @@ export default function SingboxOutboundModal({
           <Input
             prefix={<LinkOutlined />}
             placeholder={tx(
-              '粘贴分享链接一键解析填充 (vless:// / vmess:// / trojan:// / ss:// / hy2:// / tuic:// / socks://)',
-              'Paste share link to parse & fill (vless:// / vmess:// / trojan:// / ss:// / hy2:// / tuic:// / socks://)',
+              '粘贴分享链接一键解析填充 (vless:// / vmess:// / trojan:// / ss:// / hy2:// / tuic:// / socks5:// / socks://)',
+              'Paste share link to parse & fill (vless:// / vmess:// / trojan:// / ss:// / hy2:// / tuic:// / socks5:// / socks://)',
             )}
             value={linkInput}
             onChange={(e) => setLinkInput(e.target.value)}
@@ -469,7 +470,7 @@ export default function SingboxOutboundModal({
                     </>
                   )}
 
-                  {isServerBased && (
+                  {isServerBased && type !== 'socks' && (
                     <>
                       <Divider style={{ margin: '8px 0' }} />
                       <Space size={24} wrap style={{ marginBottom: 8 }}>

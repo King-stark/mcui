@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hurried9326/mcui/internal/master/model"
 	"github.com/hurried9326/mcui/pkg/crypto"
+	"github.com/hurried9326/mcui/pkg/proto"
 	"gorm.io/gorm"
 )
 
@@ -187,6 +188,9 @@ func (s *ClientService) createClient(ctx context.Context, in ClientInput, reconc
 		if len(inboundIDs) == 0 {
 			return nil
 		}
+		if err := validateSOCKSBindings(tx, "client_id", cl.ID); err != nil {
+			return err
+		}
 		return ensureClientTunnels(tx, &cl)
 	})
 	if err != nil {
@@ -323,6 +327,11 @@ func (s *ClientService) UpdateClient(ctx context.Context, id uint, in ClientInpu
 				}
 			}
 		}
+		if in.InboundIDs != nil || updates["email"] != nil || updates["password"] != nil {
+			if err := validateSOCKSBindings(tx, "client_id", id); err != nil {
+				return err
+			}
+		}
 		if in.InboundIDs != nil || strings.TrimSpace(in.Password) != "" {
 			return ensureClientTunnels(tx, &existing)
 		}
@@ -341,6 +350,25 @@ func (s *ClientService) UpdateClient(ctx context.Context, id uint, in ClientInpu
 	cl.SyncStatus = syncResult.SyncStatus
 	cl.SyncErrors = syncResult.SyncErrors
 	return cl, nil
+}
+
+// RFC 1929 encodes each length in one byte. Check the effective bindings after
+// edits (including protocol changes), counting UTF-8 bytes rather than runes.
+func validateSOCKSBindings(tx *gorm.DB, column string, id uint) error {
+	var invalid int64
+	err := tx.Model(&model.ClientInbound{}).
+		Joins("JOIN clients ON clients.id = client_inbounds.client_id").
+		Joins("JOIN inbounds ON inbounds.id = client_inbounds.inbound_id").
+		Where(map[string]any{column: id}).Where("inbounds.protocol = ?", proto.ProtocolSOCKS).
+		Where("length(CAST(clients.email AS BLOB)) NOT BETWEEN 1 AND 255 OR length(CAST(clients.password AS BLOB)) NOT BETWEEN 1 AND 255").
+		Count(&invalid).Error
+	if err != nil {
+		return err
+	}
+	if invalid != 0 {
+		return errors.New("SOCKS5 username and password must each be 1-255 bytes")
+	}
+	return nil
 }
 
 func validateClientInput(in ClientInput) error {

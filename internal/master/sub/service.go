@@ -436,6 +436,15 @@ func buildShareLink(ib model.Inbound, cl model.Client, host, flow, remark string
 		}
 		return u.String()
 
+	case proto.ProtocolSOCKS:
+		u := url.URL{
+			Scheme:   "socks5",
+			User:     url.UserPassword(cl.Email, cl.Password),
+			Host:     fmt.Sprintf("%s:%d", host, ib.Port),
+			Fragment: remark,
+		}
+		return u.String()
+
 	case proto.ProtocolNaive:
 		pwd := cl.Password
 		if pwd == "" {

@@ -11,6 +11,44 @@ import (
 	"github.com/hurried9326/mcui/pkg/proto"
 )
 
+func TestSOCKSInbound(t *testing.T) {
+	ib := proto.InboundSpec{Tag: "test", Protocol: proto.ProtocolSOCKS, Port: 1080,
+		Settings: json.RawMessage(`{"udp":true,"auth":"noauth","accounts":[{"user":"other"}]}`)}
+	render := func(users ...proto.InboundUserSpec) []byte {
+		t.Helper()
+		ib.Users = users
+		raw, _, err := RenderConfig(proto.DesiredCoreSpec{Inbounds: []proto.InboundSpec{ib}}, 12345)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	var cfg FullConfig
+	if err := json.Unmarshal(render(), &cfg); err != nil || len(cfg.Inbounds) != 1 {
+		t.Fatal("empty SOCKS inbound must leave only the API listener", err)
+	}
+	a := proto.InboundUserSpec{Email: "alice", Password: "secret"}
+	b := proto.InboundUserSpec{Email: "bob", Password: "second"}
+	old := render(a, b)
+	if err := json.Unmarshal(old, &cfg); err != nil || len(cfg.Inbounds) != 2 {
+		t.Fatal("missing SOCKS inbound", err)
+	}
+	in := cfg.Inbounds[1]
+	s := in["settings"].(map[string]any)
+	accounts := s["accounts"].([]any)
+	if in["protocol"] != "socks" || s["auth"] != "password" || s["udp"] != true || len(accounts) != 2 ||
+		accounts[0].(map[string]any)["user"] != a.Email || accounts[0].(map[string]any)["pass"] != a.Password {
+		t.Fatalf("unexpected SOCKS config: %v", in)
+	}
+	if !safeCredentialRollback(render(a), old) || safeCredentialRollback(old, render(a)) || safeCredentialRollback(old, render()) {
+		t.Fatal("rollback must not restore revoked SOCKS accounts")
+	}
+	b.Password = "changed"
+	if safeCredentialRollback(old, render(a, b)) {
+		t.Fatal("rollback restored an old password")
+	}
+}
+
 func TestSS2022Configuration(t *testing.T) {
 	for _, method := range []string{"2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305"} {
 		t.Run(method, func(t *testing.T) {

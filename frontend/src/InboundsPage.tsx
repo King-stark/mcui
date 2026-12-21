@@ -101,6 +101,7 @@ interface InboundFormValues {
   mieruClientTrafficPattern?: string;
   ssMethod?: string;
   ssPassword?: string;
+  socksUdp?: boolean;
   vlessDecryption?: string;
   vlessEncryption?: string;
   wsPath?: string;
@@ -318,6 +319,9 @@ function buildStructuredPayloads(
       .map((l) => l.trim())
       .filter(Boolean);
     if (lines.length > 0) settings.paddingScheme = lines;
+  } else if (v.protocol === 'socks') {
+    settings.auth = 'password';
+    if (coreMeta.type === 'xray') settings.udp = Boolean(v.socksUdp);
   } else if (v.protocol === 'shadowsocks') {
     settings.method = v.ssMethod || '2022-blake3-aes-128-gcm';
     settings.network = 'tcp,udp';
@@ -329,8 +333,11 @@ function buildStructuredPayloads(
   }
 
   const tlsOnlyProto = ['hysteria2', 'tuic', 'anytls', 'naive'].includes(v.protocol || '');
-  const net = tlsOnlyProto ? (v.protocol === 'hysteria2' || v.protocol === 'tuic' ? 'udp' : 'tcp') : v.network || 'tcp';
-  let sec: string = tlsOnlyProto ? 'tls' : v.protocol === 'shadowsocks' ? 'none' : v.security || 'none';
+  const plain = v.protocol === 'shadowsocks' || v.protocol === 'socks';
+  const net = tlsOnlyProto || v.protocol === 'socks'
+    ? (v.protocol === 'hysteria2' || v.protocol === 'tuic' ? 'udp' : 'tcp')
+    : v.network || 'tcp';
+  let sec: string = tlsOnlyProto ? 'tls' : plain ? 'none' : v.security || 'none';
   if (v.protocol === 'shadowsocks' && coreMeta.type === 'sing-box' && v.ssShadowtlsEnabled) {
     sec = 'shadowtls';
   }
@@ -346,7 +353,7 @@ function buildStructuredPayloads(
       handshakePort: v.ssShadowtlsHandshakePort || 443,
       strictMode: v.ssShadowtlsStrictMode ?? true,
     };
-  } else if (v.protocol !== 'shadowsocks') {
+  } else if (!plain) {
     if (!tlsOnlyProto) {
       if (net === 'ws') {
         streamSettings.wsSettings = {
@@ -495,6 +502,7 @@ function extractFormFieldsFromPayloads(
     mieruTrafficPattern: settings.trafficPattern ? JSON.stringify(settings.trafficPattern, null, 2) : '',
     mieruClientTrafficPattern: settings.clientTrafficPattern || '',
     security: stream.security || 'none',
+    socksUdp: settings.udp === true,
     ssMethod: settings.method || 'chacha20-ietf-poly1305',
     ssPassword: settings.password || '',
     ssShadowtlsEnabled: (stream.security || '').toLowerCase() === 'shadowtls',
@@ -671,6 +679,7 @@ export default function InboundsPage() {
     watchedCoreType || availableCoresForNode[0]?.coreType || editing?.coreType || 'xray';
   const coreMeta = useMemo(() => getCoreDescriptor(activeCoreType), [activeCoreType]);
   const supportsStructured = coreMeta.features.structuredProtocols.includes(protocol);
+  const protocolMeta = coreMeta.protocols.find((p) => p.value === protocol);
   const effectiveMode: 'form' | 'json' = supportsStructured ? configMode : 'json';
 
   const protocolOptions = useMemo(() => {
@@ -682,7 +691,7 @@ export default function InboundsPage() {
   }, [coreMeta, protocol]);
 
   const protocolFilterOptions = useMemo(() => {
-    const set = new Set<string>(['hysteria2', 'tuic', 'anytls', 'vless', 'trojan', 'vmess', 'shadowsocks', 'naive', 'mieru', 'tsubasa']);
+    const set = new Set<string>(['hysteria2', 'tuic', 'anytls', 'vless', 'trojan', 'vmess', 'shadowsocks', 'socks', 'naive', 'mieru', 'tsubasa']);
     for (const ib of inbounds) {
       if (ib.protocol) set.add(ib.protocol);
     }
@@ -953,7 +962,9 @@ export default function InboundsPage() {
       return;
     }
     setConfigMode('form');
-    if (['hysteria2', 'tuic', 'anytls', 'naive'].includes(nextProto)) {
+    if (nextProto === 'socks') {
+      form.setFieldsValue({ network: 'tcp', security: 'none' });
+    } else if (['hysteria2', 'tuic', 'anytls', 'naive'].includes(nextProto)) {
       form.setFieldsValue({
         security: 'tls',
         ...(nextProto === 'hysteria2' && !form.getFieldValue('hy2ObfsType') ? { hy2ObfsType: 'none' } : {}),
@@ -1879,6 +1890,19 @@ export default function InboundsPage() {
             />
           )}
 
+          {protocol === 'socks' && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              title={tx('SOCKS5 不加密账号、密码和流量，请仅在可信网络或加密隧道中使用。', 'SOCKS5 does not encrypt credentials or traffic. Use a trusted network or an encrypted tunnel.')}
+              description={tx(
+                '在「客户端」绑定此入站，使用客户端标识（Email）和连接密码登录。没有活跃客户端时不监听。建议创建专用客户端，避免与其他协议共用密码。',
+                'Bind this inbound under Clients. Sign in with the client email and connection password. No listener runs without active clients. Use a dedicated client to avoid reusing credentials.',
+              )}
+            />
+          )}
+
           {effectiveMode === 'json' ? (
             <Card
               size="small"
@@ -2008,6 +2032,14 @@ export default function InboundsPage() {
                     <Form.Item name="mieruClientTrafficPattern" label={tx('客户端流量模式（可选）', 'Client Traffic Pattern (optional)')} extra={tx('填写 mieru export traffic-pattern 输出的编码，写入分享链接。', 'Encoded string from mieru export traffic-pattern, included in share links.')}><Input className="mono" /></Form.Item>
                   </> }]} />
                 </>
+              ) : protocol === 'socks' ? (
+                activeCoreType === 'xray' ? (
+                  <Form.Item name="socksUdp" label={tx('启用 UDP 转发', 'Enable UDP relay')} valuePropName="checked" style={{ marginBottom: 0 }}>
+                    <Switch />
+                  </Form.Item>
+                ) : (
+                  <Typography.Text type="secondary">{tx('sing-box 原生支持 TCP 和 UDP 转发。', 'sing-box supports TCP and UDP relay natively.')}</Typography.Text>
+                )
               ) : protocol === 'shadowsocks' ? (
                 <>
                   <Form.Item name="ssMethod" label={tx('加密方式', 'Cipher Method')} style={{ marginBottom: 0 }}>
@@ -2277,7 +2309,7 @@ export default function InboundsPage() {
                 />
               )}
 
-              {!['shadowsocks', 'hysteria2', 'tuic', 'anytls', 'naive'].includes(protocol) && network === 'ws' && (
+              {protocolMeta?.usesTransport && network === 'ws' && (
                 <div className="mcui-form-grid-2">
                   <Form.Item name="wsPath" label="WebSocket Path">
                     <Input placeholder="/ws" />
@@ -2288,19 +2320,19 @@ export default function InboundsPage() {
                 </div>
               )}
 
-              {!['shadowsocks', 'hysteria2', 'tuic', 'anytls', 'naive'].includes(protocol) && network === 'grpc' && (
+              {protocolMeta?.usesTransport && network === 'grpc' && (
                 <Form.Item name="grpcServiceName" label="gRPC ServiceName">
                   <Input placeholder="grpc" />
                 </Form.Item>
               )}
 
-              {!['shadowsocks', 'hysteria2', 'tuic', 'anytls', 'naive'].includes(protocol) && network === 'xhttp' && (
+              {protocolMeta?.usesTransport && network === 'xhttp' && (
                 <Form.Item name="xhttpPath" label="XHTTP Path">
                   <Input placeholder="/xhttp" />
                 </Form.Item>
               )}
 
-              {!['shadowsocks', 'hysteria2', 'tuic', 'anytls', 'naive'].includes(protocol) && network === 'httpupgrade' && (
+              {protocolMeta?.usesTransport && network === 'httpupgrade' && (
                 <div className="mcui-form-grid-2">
                   <Form.Item name="httpupgradePath" label="HTTPUpgrade Path">
                     <Input placeholder="/" />
@@ -2311,7 +2343,7 @@ export default function InboundsPage() {
                 </div>
               )}
 
-              {!['shadowsocks', 'hysteria2', 'tuic', 'anytls', 'naive'].includes(protocol) && security === 'reality' && coreMeta.features.reality && (
+              {protocolMeta?.usesSecurity && protocolMeta.usesTransport && security === 'reality' && coreMeta.features.reality && (
                 <Card
                   size="small"
                   title={tx('REALITY 参数', 'REALITY Params')}
@@ -2372,7 +2404,7 @@ export default function InboundsPage() {
                 </Card>
               )}
 
-              {protocol !== 'shadowsocks' && (security === 'tls' || ['hysteria2', 'tuic', 'anytls', 'naive'].includes(protocol)) && (
+              {protocolMeta?.usesSecurity && (security === 'tls' || ['hysteria2', 'tuic', 'anytls', 'naive'].includes(protocol)) && (
                 <Card size="small" title={tx('TLS 证书配置 (ACME 托管或节点本地路径)', 'TLS Certificate (ACME Managed or Node Path)')}>
                   {activeCoreType === 'sing-box' && (
                     <Alert

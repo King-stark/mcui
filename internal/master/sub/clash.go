@@ -65,6 +65,16 @@ func buildClashConfig(ib model.Inbound, cl model.Client, host, flow, remark stri
 		}
 		return strings.Join(lines, "\n")
 
+	case proto.ProtocolSOCKS:
+		lines = append(lines, "- name: "+yamlString(remark))
+		addKV(1, "type", "socks5")
+		addKV(1, "server", yamlString(server))
+		addKV(1, "port", strconv.Itoa(ib.Port))
+		addKV(1, "username", yamlQuoted(cl.Email))
+		addKV(1, "password", yamlQuoted(cl.Password))
+		addKV(1, "udp", strconv.FormatBool(ib.CoreType == proto.CoreSingbox || boolField(settings, "udp")))
+		return strings.Join(lines, "\n")
+
 	case proto.ProtocolVLESS:
 		if enc := strField(settings, "encryption", "none"); enc != "" && enc != "none" {
 			return ""

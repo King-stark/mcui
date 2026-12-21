@@ -119,6 +119,7 @@ bash /tmp/mcui-install.sh install
    - 每个入站可选择分享链接与订阅使用的默认连接 IP（IPv4 默认，或 IPv6），也可在入站列表启用开关旁快捷切换。
    - **Xray-core**：支持 `VLESS`（含 `REALITY`、可选 `VLESS Encryption`、`Fallbacks`）、`Trojan`（含 `Fallbacks`）、`VMess`、`Shadowsocks`（含 `SS 2022`），传输层支持 `TCP` / `WebSocket` / `gRPC` / `XHTTP` / `HTTPUpgrade`，可视化支持 `Sniffing`、`Sockopt` 与 **REALITY Watch** 目标巡检/自动切备。
    - **sing-box**（`>= 1.12.0`）：支持 `Hysteria 2`（含 Salamander 混淆与端口跳跃说明）、`TUIC v5`、`AnyTLS`、`VLESS`（含 `REALITY` / Vision）、`Shadowsocks 2022`（可选 `ShadowTLS v3`）、`Trojan`、`VMess` 与 `NaiveProxy`，支持节点自动生成自签证书用于快速测试。
+   - **[SOCKS5（Xray / sing-box）](docs/technical-reference.md#socks5-认证入站)**：选择 `SOCKS5` 后到「客户端」绑定账号，使用客户端标识（Email）和连接密码登录。无活跃客户端时不监听。支持 `socks5://` 分享链接、Clash / Mihomo 和 sing-box 订阅。**SOCKS5 本身不加密，请仅在可信网络或加密隧道中使用。**
    - **Mieru (`mita`)**：支持 `TCP` / `UDP` 与端口范围，内置 `IPLC / 专线性能`、`普通公网`、`强化伪装` 与 `高级自定义` 预设。
    - **[Tsubasa (`tsubasa-tun`)](docs/technical-reference.md#tsubasa-多用户隧道)**：节点需支持 TUN。每节点一个 UDP 服务端，支持端口范围、FEC、Streams 和最多 64 个独立密码及固定 IPv4 的客户端。首次连接请在客户端分享弹窗下载 `yamabiko.toml`。不统计 Tsubasa 用户流量，更新用户需重启该内核。
    - 关于密钥生成规则、SS 2022 单/多用户差异、Mieru 实例级共享与流量统计限制、Clash 导出兼容范围等细节，请查阅 **[技术参考文档 · 入站协议与参数](docs/technical-reference.md#入站协议与参数)**。

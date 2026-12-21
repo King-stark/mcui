@@ -1158,8 +1158,8 @@ export default function SingboxRoutingPage({
             type="info"
             showIcon
             title={tx(
-              '支持一行一个节点链接（vless:// / vmess:// / trojan:// / ss:// / hy2:// / tuic:// / socks:// / http://），或直接粘贴整段 Base64 订阅内容。',
-              'Supports one node link per line (vless:// / vmess:// / trojan:// / ss:// / hy2:// / tuic:// / socks:// / http://), or paste a Base64 subscription payload.',
+              '支持一行一个节点链接（vless:// / vmess:// / trojan:// / ss:// / hy2:// / tuic:// / socks5:// / socks:// / http://），或直接粘贴整段 Base64 订阅内容。',
+              'Supports one node link per line (vless:// / vmess:// / trojan:// / ss:// / hy2:// / tuic:// / socks5:// / socks:// / http://), or paste a Base64 subscription payload.',
             )}
           />
           <div>

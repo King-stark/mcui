@@ -7,6 +7,7 @@ export type ProtocolType =
   | 'vmess'
   | 'trojan'
   | 'shadowsocks'
+  | 'socks'
   | 'hysteria2'
   | 'tuic'
   | 'anytls'

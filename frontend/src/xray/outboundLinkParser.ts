@@ -628,8 +628,8 @@ export function parseShareLinkToOutbound(rawLink: string, preferredTag?: string)
   if (!out) {
     throw new Error(
       tr(
-        '无法识别的链接格式，支持 vless:// vmess:// trojan:// ss:// hy2:// wireguard:// socks:// http://',
-        'Unrecognized link format. Supported: vless:// vmess:// trojan:// ss:// hy2:// wireguard:// socks:// http://',
+        '无法识别的链接格式，支持 vless:// vmess:// trojan:// ss:// hy2:// wireguard:// socks5:// socks:// http://',
+        'Unrecognized link format. Supported: vless:// vmess:// trojan:// ss:// hy2:// wireguard:// socks5:// socks:// http://',
       ),
     );
   }

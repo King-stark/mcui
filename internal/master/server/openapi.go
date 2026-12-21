@@ -181,10 +181,10 @@ func buildOpenAPISpec() map[string]any {
 						"listen":          map[string]any{"type": "string"},
 						"connectIpFamily": map[string]any{"type": "string", "enum": []string{"ipv4", "ipv6"}},
 						"port":            map[string]any{"type": "integer"},
-						"protocol":        map[string]any{"type": "string", "description": "Use tsubasa for the tsubasa core (one UDP inbound per node)."},
+						"protocol":        map[string]any{"type": "string", "description": "Use socks (alias socks5) for authenticated SOCKS5 on xray or sing-box, or tsubasa for the tsubasa core (one UDP inbound per node)."},
 						"settings": map[string]any{
 							"type":        "object",
-							"description": "Protocol-specific settings. For tsubasa, tunAddr is the server's private IPv4 CIDR; portEnd is inclusive (0 for a single port, 64 ports maximum). maxRate caps streams, e.g. 100M. Example shows tsubasa defaults.",
+							"description": "SOCKS5 uses bound client email/password only, plain TCP, and optional udp (boolean, Xray only, default false). For tsubasa, tunAddr is the server's private IPv4 CIDR; portEnd is inclusive (0 for a single port, 64 ports maximum). maxRate caps streams, e.g. 100M. Example shows tsubasa defaults.",
 							"example": map[string]any{
 								"tunAddr": "10.9.0.1/24", "portEnd": 0, "gateway": true, "streams": true,
 								"fec": true, "harq": true, "obfs": true, "maxRate": "",

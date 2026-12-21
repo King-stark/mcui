@@ -1700,6 +1700,9 @@ func (s *Server) serveSubscription(w http.ResponseWriter, r *http.Request, subID
 	for _, rawParam := range []string{r.URL.Query().Get("skip"), r.URL.Query().Get("exclude")} {
 		for _, item := range strings.Split(rawParam, ",") {
 			if p := strings.ToLower(strings.TrimSpace(item)); p != "" {
+				if p == "socks5" {
+					p = "socks"
+				}
 				skipProtocols[p] = true
 			}
 		}

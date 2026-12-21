@@ -664,6 +664,15 @@ export default function ClientsPage() {
             />
           </Form.Item>
 
+          {watchedInboundIds.some((id) => inboundMap.get(id)?.protocol === 'socks') && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title={tx('SOCKS5 使用客户端标识（Email）和连接密码明文认证。请在可信网络中使用专用账号。', 'SOCKS5 sends the client email and password in plain text. Use a dedicated account on a trusted network.')}
+            />
+          )}
+
           {selectedTsubasa.length > 0 && (
             <Alert
               type="warning"
@@ -755,7 +764,7 @@ export default function ClientsPage() {
             );
           })()}
 
-          <Form.Item name="password" label={tx('连接密码 (Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru / Tsubasa)', 'Password (Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru / Tsubasa)')}>
+          <Form.Item name="password" label={tx('连接密码 (SOCKS5 / Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru / Tsubasa)', 'Password (SOCKS5 / Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru / Tsubasa)')}>
             <Input className="mono" placeholder={tx('新建时留空可由服务端安全生成', 'Leave blank on create to auto-generate')} />
           </Form.Item>
 

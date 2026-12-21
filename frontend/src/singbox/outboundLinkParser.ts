@@ -283,6 +283,7 @@ export function parseShareLinkToSingboxOutbound(
   if (scheme === 'socks' || scheme === 'socks5') {
     return {
       type: 'socks',
+      version: '5',
       tag,
       server,
       server_port: explicitPort || 1080,

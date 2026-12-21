@@ -3,6 +3,7 @@ package core
 import (
 	"bufio"
 	"io"
+	"strings"
 	"sync"
 )
 
@@ -23,6 +24,10 @@ func NewRingLog(maxLines int) *RingLog {
 }
 
 func (r *RingLog) Append(line string) {
+	// sing-box includes the attempted username and password in SOCKS5 errors.
+	if prefix, _, found := strings.Cut(line, "socks5: authentication failed,"); found {
+		line = prefix + "socks5: authentication failed"
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.lines) >= r.max {

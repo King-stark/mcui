@@ -1215,8 +1215,8 @@ export default function XrayRoutingPage({
             type="info"
             showIcon
             title={tx(
-              '支持一行一个节点链接（vless:// / vmess:// / trojan:// / ss:// / hy2:// / wireguard:// / socks:// / http://），或直接粘贴整段 Base64 订阅内容。',
-              'Supports one share link per line (vless:// / vmess:// / trojan:// / ss:// / hy2:// / wireguard:// / socks:// / http://), or paste a full Base64 subscription.',
+              '支持一行一个节点链接（vless:// / vmess:// / trojan:// / ss:// / hy2:// / wireguard:// / socks5:// / socks:// / http://），或直接粘贴整段 Base64 订阅内容。',
+              'Supports one share link per line (vless:// / vmess:// / trojan:// / ss:// / hy2:// / wireguard:// / socks5:// / socks:// / http://), or paste a full Base64 subscription.',
             )}
           />
           <div>

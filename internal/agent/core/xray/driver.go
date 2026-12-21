@@ -508,7 +508,7 @@ func (d *Driver) ApplyState(ctx context.Context, spec proto.DesiredCoreSpec) (pr
 
 	activeCount := 0
 	for _, ib := range spec.Inbounds {
-		if !skipEmptySS2022Inbound(ib) {
+		if !skipInbound(ib) {
 			activeCount++
 		}
 	}
@@ -653,7 +653,7 @@ func (d *Driver) protectCredentialRollback(spec proto.DesiredCoreSpec, candidate
 func safeCredentialRollbackForSpec(old []byte, spec proto.DesiredCoreSpec, managedCertDirs ...string) bool {
 	candidate := FullConfig{Inbounds: make([]map[string]any, 0, len(spec.Inbounds))}
 	for _, inbound := range spec.Inbounds {
-		if skipEmptySS2022Inbound(inbound) {
+		if skipInbound(inbound) {
 			continue
 		}
 		rendered, err := renderInbound(inbound, managedCertDirs...)
@@ -813,8 +813,15 @@ func safeCredentialRollback(old, desired []byte) bool {
 					return false
 				}
 			}
-			oldClients, _ := oldSettings["clients"].([]any)
-			newClients, _ := newSettings["clients"].([]any)
+			clientKey := "clients"
+			if previous["protocol"] == "socks" {
+				if oldSettings["auth"] != "password" || newSettings["auth"] != "password" {
+					return false
+				}
+				clientKey = "accounts"
+			}
+			oldClients, _ := oldSettings[clientKey].([]any)
+			newClients, _ := newSettings[clientKey].([]any)
 			for _, client := range oldClients {
 				found := false
 				oldJSON, _ := json.Marshal(client)

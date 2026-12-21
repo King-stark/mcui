@@ -12,7 +12,7 @@ export function getSingboxOutboundProtocols(tx: TxFn = tr) {
     { value: 'hysteria2', label: 'hysteria2' },
     { value: 'tuic', label: 'tuic' },
     { value: 'anytls', label: 'anytls' },
-    { value: 'socks', label: 'socks' },
+    { value: 'socks', label: 'SOCKS5' },
     { value: 'http', label: 'http' },
   ];
 }

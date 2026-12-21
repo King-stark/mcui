@@ -12,6 +12,38 @@ import (
 	"github.com/hurried9326/mcui/pkg/proto"
 )
 
+func TestSOCKSInbound(t *testing.T) {
+	ib := proto.InboundSpec{Tag: "test", Protocol: proto.ProtocolSOCKS, Port: 1080}
+	render := func(users ...proto.InboundUserSpec) []byte {
+		t.Helper()
+		ib.Users = users
+		raw, _, err := RenderConfig(proto.DesiredCoreSpec{Inbounds: []proto.InboundSpec{ib}}, RenderOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	var cfg FullConfig
+	if err := json.Unmarshal(render(), &cfg); err != nil || len(cfg.Inbounds) != 0 {
+		t.Fatal("empty SOCKS inbound would allow anonymous access", err)
+	}
+	a := proto.InboundUserSpec{Email: "alice", Password: "secret"}
+	b := proto.InboundUserSpec{Email: "bob", Password: "second"}
+	old := render(a, b)
+	if err := json.Unmarshal(old, &cfg); err != nil || len(cfg.Inbounds) != 1 {
+		t.Fatal("missing SOCKS inbound", err)
+	}
+	in := cfg.Inbounds[0]
+	users := in["users"].([]any)
+	if in["type"] != "socks" || in["tls"] != nil || len(users) != 2 ||
+		users[0].(map[string]any)["username"] != a.Email || users[0].(map[string]any)["password"] != a.Password {
+		t.Fatalf("unexpected SOCKS config: %v", in)
+	}
+	if safeCredentialRollback(old, render(b)) || safeCredentialRollback(old, render()) {
+		t.Fatal("rollback must not restore revoked SOCKS accounts")
+	}
+}
+
 func TestRenderConfigProtocolsAndAPIs(t *testing.T) {
 	keys, err := crypto.GenerateRealityKeyPair()
 	if err != nil {
