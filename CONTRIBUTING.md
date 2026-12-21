@@ -20,7 +20,7 @@
 
 ## 开发环境要求
 
-- **Go**：`1.26.11` 或更新的安全补丁版本（见 `go.mod`；构建与发布均要求纯 Go 静态编译 `CGO_ENABLED=0`）
+- **Go**：`1.26.12` 或更新的安全补丁版本（见 `go.mod`；构建与发布均要求纯 Go 静态编译 `CGO_ENABLED=0`）
 - **Node.js & pnpm**：Node.js `22` 与 `pnpm` `10`（与 GitHub Actions 发布工作流及 `Dockerfile` 保持一致）
 - **常用工具**：`make`、`git`；如需测试容器构建还需 Docker
 - **可选内核二进制**：真实内核回归测试需要对应的 `xray`（同目录含 `geoip.dat`）、`sing-box`（`>= 1.12.0`）、Linux 下的 `mita` / `mieru` 二进制或 Tsubasa 官方 Linux 归档与 SHA-256
