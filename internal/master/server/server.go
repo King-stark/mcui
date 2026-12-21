@@ -1887,6 +1887,7 @@ set -eu
 
 ACTION="install"
 ENROLL_TOKEN="${MCUI_ENROLL_TOKEN:-}"
+SERVICE_NAME="${MCUI_AGENT_SERVICE:-mcui-agent}"
 DEFAULT_MASTER_URL='%s'
 MASTER_URL="$DEFAULT_MASTER_URL"
 EXPECTED_SHA256_AMD64='%s'
@@ -1898,19 +1899,26 @@ if [ $# -gt 0 ]; then
 fi
 while [ $# -gt 0 ]; do
   case "$1" in
-    --token|--master)
+    --token|--master|--service)
       if [ $# -lt 2 ] || [ -z "$2" ]; then echo "Error: $1 requires a value" >&2; exit 1; fi
-      if [ "$1" = "--token" ]; then ENROLL_TOKEN="$2"; else MASTER_URL="$2"; fi
+      case "$1" in
+        --token) ENROLL_TOKEN="$2" ;;
+        --master) MASTER_URL="$2" ;;
+        --service) SERVICE_NAME="$2" ;;
+      esac
       shift 2 ;;
     --insecure) INSECURE_FLAG="--insecure"; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 1 ;;
   esac
 done
 
-# Only an HTTP(S) origin and a hexadecimal enrollment token are written to JSON.
+# Only an HTTP(S) origin, a prefixed service name, and a hexadecimal enrollment token are accepted.
 MASTER_URL=${MASTER_URL%%/}
 if [ "$(printf '%%s' "$MASTER_URL" | wc -l)" -ne 0 ] || ! printf '%%s\n' "$MASTER_URL" | LC_ALL=C grep -Eq '^https?://[][A-Za-z0-9.:_-]+$'; then
   echo "Error: --master must be an HTTP(S) origin" >&2; exit 1
+fi
+if [ "$(printf '%%s' "$SERVICE_NAME" | wc -l)" -ne 0 ] || ! printf '%%s\n' "$SERVICE_NAME" | LC_ALL=C grep -Eq '^mcui-agent(-[a-z0-9][a-z0-9_-]{0,35})?$'; then
+  echo "Error: --service must be 'mcui-agent' or 'mcui-agent-<suffix>' (1-36 lowercase letters, digits, '-', '_')" >&2; exit 1
 fi
 if [ "$ACTION" = "install" ]; then
   case "$ENROLL_TOKEN" in *[!0-9a-fA-F]*) echo "Error: invalid enrollment token" >&2; exit 1 ;; esac
@@ -1924,34 +1932,43 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
+BIN_PATH="/usr/local/bin/${SERVICE_NAME}"
+CFG_DIR="/etc/${SERVICE_NAME}"
+CFG_PATH="${CFG_DIR}/agent.json"
+DATA_DIR="/var/lib/${SERVICE_NAME}"
+SYSTEMD_UNIT="${SERVICE_NAME}.service"
+SYSTEMD_PATH="/etc/systemd/system/${SYSTEMD_UNIT}"
+OPENRC_PATH="/etc/init.d/${SERVICE_NAME}"
+LOG_PATH="/var/log/${SERVICE_NAME}.log"
+
 if [ "$ACTION" = "uninstall" ]; then
-  if command -v systemctl >/dev/null 2>&1 && [ -f /etc/systemd/system/mcui-agent.service ]; then
-    systemctl disable --now mcui-agent.service
-    rm -f /etc/systemd/system/mcui-agent.service
+  if command -v systemctl >/dev/null 2>&1 && [ -f "$SYSTEMD_PATH" ]; then
+    systemctl disable --now "$SYSTEMD_UNIT"
+    rm -f "$SYSTEMD_PATH"
     systemctl daemon-reload
   fi
-  if command -v rc-service >/dev/null 2>&1 && [ -f /etc/init.d/mcui-agent ]; then
-    rc-service mcui-agent stop >/dev/null 2>&1 || true
+  if command -v rc-service >/dev/null 2>&1 && [ -f "$OPENRC_PATH" ]; then
+    rc-service "$SERVICE_NAME" stop >/dev/null 2>&1 || true
     if command -v rc-update >/dev/null 2>&1; then
-      rc-update del mcui-agent default >/dev/null 2>&1 || true
+      rc-update del "$SERVICE_NAME" default >/dev/null 2>&1 || true
     fi
-    rm -f /etc/init.d/mcui-agent /run/mcui-agent.pid /var/log/mcui-agent.log
+    rm -f "$OPENRC_PATH" "/run/${SERVICE_NAME}.pid" "$LOG_PATH"
   fi
-  rm -f /usr/local/bin/mcui-agent /usr/local/bin/mcui-agent.tmp
-  rm -rf /etc/mcui-agent /var/lib/mcui-agent
-  echo "mcui-agent, configuration, data and core files removed."
+  rm -f "$BIN_PATH" "${BIN_PATH}.tmp"
+  rm -rf "$CFG_DIR" "$DATA_DIR"
+  echo "${SERVICE_NAME}, configuration, data and core files removed."
   exit 0
 fi
 
 if [ "$ACTION" = "install" ]; then
   if [ -z "$ENROLL_TOKEN" ]; then echo "Error: --token <ENROLL_TOKEN> is required" >&2; exit 1; fi
-  if [ -e /etc/mcui-agent/agent.json ]; then
-    echo "Error: Agent configuration already exists; use update or uninstall first" >&2
+  if [ -e "$CFG_PATH" ]; then
+    echo "Error: Agent configuration already exists (${CFG_PATH}); use update, uninstall, or another --service mcui-agent-<suffix>" >&2
     exit 1
   fi
 else
-  if [ ! -f /etc/mcui-agent/agent.json ] || [ ! -f /usr/local/bin/mcui-agent ]; then
-    echo "Error: Agent is not installed; use install first" >&2
+  if [ ! -f "$CFG_PATH" ] || [ ! -f "$BIN_PATH" ]; then
+    echo "Error: Agent service ${SERVICE_NAME} is not installed; use install first" >&2
     exit 1
   fi
 fi
@@ -1993,10 +2010,10 @@ download_file() {
   return 1
 }
 
-mkdir -p /usr/local/bin /etc/mcui-agent /var/lib/mcui-agent
-chmod 700 /etc/mcui-agent /var/lib/mcui-agent
-echo "Downloading mcui-agent (linux-${GO_ARCH}) from ${MASTER_URL}..."
-TMP_BIN=$(mktemp /usr/local/bin/.mcui-agent.tmp.XXXXXX)
+mkdir -p /usr/local/bin "$CFG_DIR" "$DATA_DIR"
+chmod 700 "$CFG_DIR" "$DATA_DIR"
+echo "Downloading ${SERVICE_NAME} (linux-${GO_ARCH}) from ${MASTER_URL}..."
+TMP_BIN=$(mktemp "/usr/local/bin/.${SERVICE_NAME}.tmp.XXXXXX")
 TMP_SHA=""
 cleanup_tmp() {
   rm -f "$TMP_BIN" "${TMP_SHA:-}"
@@ -2041,64 +2058,64 @@ if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
 fi
 
 chmod +x "$TMP_BIN"
-mv "$TMP_BIN" /usr/local/bin/mcui-agent
+mv "$TMP_BIN" "$BIN_PATH"
 cleanup_tmp
 trap - EXIT HUP INT TERM
 
 if [ "$ACTION" = "install" ]; then
   (
     umask 077
-    cat >/etc/mcui-agent/agent.json <<EOF
+    cat >"$CFG_PATH" <<EOF
 {
   "masterUrl": "${MASTER_URL}",
   "enrollToken": "${ENROLL_TOKEN}",
-  "dataDir": "/var/lib/mcui-agent",
+  "dataDir": "${DATA_DIR}",
   "insecureTls": $( [ -n "$INSECURE_FLAG" ] && echo "true" || echo "false" )
 }
 EOF
   )
-  chmod 600 /etc/mcui-agent/agent.json
+  chmod 600 "$CFG_PATH"
 fi
 
 if command -v systemctl >/dev/null 2>&1; then
   if [ "$ACTION" = "install" ]; then
-    cat >/etc/systemd/system/mcui-agent.service <<'UNIT'
+    cat >"$SYSTEMD_PATH" <<EOF
 [Unit]
-Description=MCUI Zero-Port Node Agent
+Description=MCUI Zero-Port Node Agent (${SERVICE_NAME})
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/mcui-agent -config /etc/mcui-agent/agent.json
+ExecStart=${BIN_PATH} -config ${CFG_PATH}
 Restart=always
 RestartSec=3
 LimitNOFILE=1048576
 
 [Install]
 WantedBy=multi-user.target
-UNIT
+EOF
     systemctl daemon-reload
-    systemctl enable --now mcui-agent.service
+    systemctl enable --now "$SYSTEMD_UNIT"
   else
-    systemctl restart mcui-agent.service
+    systemctl restart "$SYSTEMD_UNIT"
   fi
-  echo "mcui-agent ${ACTION} complete."
+  echo "${SERVICE_NAME} ${ACTION} complete."
 elif command -v rc-service >/dev/null 2>&1 && command -v rc-update >/dev/null 2>&1 && [ -d /run/openrc ]; then
   if [ "$ACTION" = "install" ]; then
-    cat >/etc/init.d/mcui-agent <<'OPENRC'
+    cat >"$OPENRC_PATH" <<EOF
 #!/sbin/openrc-run
 
-name="mcui-agent"
-description="MCUI Zero-Port Node Agent"
-command="/usr/local/bin/mcui-agent"
-command_args="-config /etc/mcui-agent/agent.json"
-pidfile="/run/${RC_SVCNAME}.pid"
+name="${SERVICE_NAME}"
+description="MCUI Zero-Port Node Agent (${SERVICE_NAME})"
+command="${BIN_PATH}"
+command_args="-config ${CFG_PATH}"
+pidfile="/run/\${RC_SVCNAME}.pid"
 supervisor="supervise-daemon"
 respawn_delay=3
 respawn_max=0
-output_log="/var/log/mcui-agent.log"
-error_log="/var/log/mcui-agent.log"
+output_log="${LOG_PATH}"
+error_log="${LOG_PATH}"
 
 depend() {
 	need net
@@ -2106,23 +2123,23 @@ depend() {
 }
 
 start_pre() {
-	if [ "$(ulimit -n 2>/dev/null || echo 0)" -lt 1048576 ] 2>/dev/null; then
+	if [ "\$(ulimit -n 2>/dev/null || echo 0)" -lt 1048576 ] 2>/dev/null; then
 		ulimit -n 1048576 2>/dev/null || true
 	fi
 }
-OPENRC
-    chmod 755 /etc/init.d/mcui-agent
-    rc-update add mcui-agent default
-    rc-service mcui-agent start
-    echo "mcui-agent ${ACTION} complete."
-  elif [ -f /etc/init.d/mcui-agent ]; then
-    rc-service mcui-agent restart
-    echo "mcui-agent ${ACTION} complete."
+EOF
+    chmod 755 "$OPENRC_PATH"
+    rc-update add "$SERVICE_NAME" default
+    rc-service "$SERVICE_NAME" start
+    echo "${SERVICE_NAME} ${ACTION} complete."
+  elif [ -f "$OPENRC_PATH" ]; then
+    rc-service "$SERVICE_NAME" restart
+    echo "${SERVICE_NAME} ${ACTION} complete."
   else
-    echo "OpenRC service /etc/init.d/mcui-agent not found. Restart manually: /usr/local/bin/mcui-agent -config /etc/mcui-agent/agent.json"
+    echo "OpenRC service ${OPENRC_PATH} not found. Restart manually: ${BIN_PATH} -config ${CFG_PATH}"
   fi
 else
-  echo "No supported service manager (systemd/OpenRC) detected. Start or restart manually: /usr/local/bin/mcui-agent -config /etc/mcui-agent/agent.json"
+  echo "No supported service manager (systemd/OpenRC) detected. Start or restart manually: ${BIN_PATH} -config ${CFG_PATH}"
 fi
 `, masterOrigin, shaAMD64, shaARM64)
 	_, _ = w.Write([]byte(script))

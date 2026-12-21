@@ -589,16 +589,23 @@ func TestInstallScript_SupportsSystemdAndOpenRC(t *testing.T) {
 	for _, want := range []string{
 		`#!/usr/bin/env sh`,
 		`MASTER_URL='https://panel.example.com:2053'`,
+		`SERVICE_NAME="${MCUI_AGENT_SERVICE:-mcui-agent}"`,
+		`--token|--master|--service)`,
+		`^mcui-agent(-[a-z0-9][a-z0-9_-]{0,35})?$`,
+		`BIN_PATH="/usr/local/bin/${SERVICE_NAME}"`,
+		`CFG_DIR="/etc/${SERVICE_NAME}"`,
+		`DATA_DIR="/var/lib/${SERVICE_NAME}"`,
+		`SYSTEMD_PATH="/etc/systemd/system/${SYSTEMD_UNIT}"`,
+		`OPENRC_PATH="/etc/init.d/${SERVICE_NAME}"`,
 		`apk add --no-cache ca-certificates`,
 		`curl -fsSL`,
 		`wget -q --no-check-certificate`,
-		`/etc/systemd/system/mcui-agent.service`,
-		`/etc/init.d/mcui-agent`,
-		`rc-service mcui-agent start`,
-		`rc-service mcui-agent restart`,
-		`rc-service mcui-agent stop`,
-		`rc-update add mcui-agent default`,
-		`rc-update del mcui-agent default`,
+		`rc-service "$SERVICE_NAME" start`,
+		`rc-service "$SERVICE_NAME" restart`,
+		`rc-service "$SERVICE_NAME" stop`,
+		`rc-update add "$SERVICE_NAME" default`,
+		`rc-update del "$SERVICE_NAME" default`,
+		`pidfile="/run/\${RC_SVCNAME}.pid"`,
 		`supervisor="supervise-daemon"`,
 	} {
 		if !strings.Contains(script, want) {
@@ -612,6 +619,18 @@ func TestInstallScript_SupportsSystemdAndOpenRC(t *testing.T) {
 			cmd.Stdin = strings.NewReader(script)
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("sh -n failed: %v: %s", err, string(out))
+			}
+
+			for _, badSvc := range []string{"sshd", "mcui-agent-", "mcui-agent-UPPER", "mcui-agent-../x", "mcui-agent--bad"} {
+				vcmd := exec.Command(shBin, "-s", "--", "uninstall", "--service", badSvc)
+				vcmd.Stdin = strings.NewReader(script)
+				out, err := vcmd.CombinedOutput()
+				if err == nil {
+					t.Fatalf("expected --service %q to be rejected", badSvc)
+				}
+				if !strings.Contains(string(out), "--service must be") {
+					t.Fatalf("unexpected error for --service %q: %s", badSvc, string(out))
+				}
 			}
 		}
 	}

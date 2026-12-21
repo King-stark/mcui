@@ -296,11 +296,14 @@ Master 提供动态脚本端点 `GET /install-agent.sh` 与二进制下载端点
 # 安装（install 子命令可省略以兼容旧格式）
 curl -fsSL https://面板域名/install-agent.sh | sh -s -- install --token 注册令牌
 
-# 更新 Agent 二进制并重启服务（保留配置、凭证与内核数据）
-curl -fsSL https://面板域名/install-agent.sh | sh -s -- update
+# 安装同机第二个 Agent 实例（自定义服务名须使用 mcui-agent- 前缀）
+curl -fsSL https://面板域名/install-agent.sh | sh -s -- install --token 注册令牌 --service mcui-agent-node2
 
-# 卸载 Agent（不删除 Master 面板中的节点记录）
-curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall
+# 更新 Agent 二进制并重启服务（保留配置、凭证与内核数据；自定义实例需带上 --service）
+curl -fsSL https://面板域名/install-agent.sh | sh -s -- update [--service mcui-agent-node2]
+
+# 卸载 Agent（不删除 Master 面板中的节点记录；自定义实例需带上 --service）
+curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service mcui-agent-node2]
 ```
 
 公网部署应由 Master 直接提供可信 TLS，或由同机 HTTPS 反向代理转发到仅绑定本机或可信内网的后端。安装脚本根据 HTTPS 请求生成 `https://` 下载地址，Agent 随后使用 HTTPS/WSS 连接；不要将明文 HTTP 后端端口直接发布到公网。
@@ -313,12 +316,24 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall
   wget -qO- https://面板域名/install-agent.sh | sh -s -- install --token 注册令牌
   ```
 - **一次性注册令牌**：有效期为 24 小时。在面板重新打开节点的「操作命令」弹窗会轮换新令牌，并使此前未使用的旧令牌失效。
-- **安装路径与防覆盖保护**：
-  - 二进制路径：`/usr/local/bin/mcui-agent`
-  - 配置文件：`/etc/mcui-agent/agent.json`（权限 `600`；已存在时 `install` 会拒绝覆盖，需改用 `update` 或先 `uninstall`）
-  - 数据与内核目录：`/var/lib/mcui-agent`（包含 `cores/xray`、`cores/mita` 等）
-  - 服务单元：`systemd` 环境安装 `/etc/systemd/system/mcui-agent.service`；`OpenRC`（Alpine）环境安装 `/etc/init.d/mcui-agent`（使用 `supervise-daemon` 守护，日志位于 `/var/log/mcui-agent.log`）。
-- **无服务管理器环境**：在容器等既无 `systemd` 也无 `OpenRC` 的环境中，脚本仍会下载二进制并生成 `/etc/mcui-agent/agent.json`，需自行托管启动与重启：
+- **安装路径与防覆盖保护**：默认服务名为 `mcui-agent`，可通过 `--service <名称>`（或环境变量 `MCUI_AGENT_SERVICE`）指定自定义实例名；为避免与其他系统服务冲突，自定义名称必须以固定前缀 `mcui-agent-` 开头，后缀为 1–36 位小写字母、数字、`-` 或 `_`（且以字母或数字开头）。节点服务名会在 Master 数据库中持久化保存（`agentService`），后续打开「操作命令」弹窗会自动在 `install` / `update` / `uninstall` 中附加对应的 `--service` 参数：
+
+  | 项目 | 默认（`mcui-agent`） | 自定义（`mcui-agent-<后缀>`） |
+  | --- | --- | --- |
+  | 二进制路径 | `/usr/local/bin/mcui-agent` | `/usr/local/bin/mcui-agent-<后缀>` |
+  | 配置文件（权限 `600`） | `/etc/mcui-agent/agent.json` | `/etc/mcui-agent-<后缀>/agent.json` |
+  | 数据与内核目录 | `/var/lib/mcui-agent` | `/var/lib/mcui-agent-<后缀>` |
+  | `systemd` 单元 | `/etc/systemd/system/mcui-agent.service` | `/etc/systemd/system/mcui-agent-<后缀>.service` |
+  | `OpenRC`（Alpine）服务 | `/etc/init.d/mcui-agent` | `/etc/init.d/mcui-agent-<后缀>` |
+  | `OpenRC` 日志 | `/var/log/mcui-agent.log` | `/var/log/mcui-agent-<后缀>.log` |
+
+  - 目标配置文件已存在时，`install` 会拒绝覆盖，需改用 `update`、先 `uninstall`，或更换不同的 `--service mcui-agent-<后缀>`。
+  - 每个实例独立保存二进制文件，面板「一键更新 Agent」或 `uninstall` 仅影响对应实例，不会覆盖或误删同机其他 Agent 实例。
+  - **编辑节点服务名提示**：在面板中修改节点的「Agent 服务名后缀」仅更新主控记录与生成的操作命令，不会自动重命名节点服务器上已经安装的服务。
+- **一机多 Agent 宿主机资源注意事项**：
+  - **Hysteria 2 端口跳跃规则隔离**：默认数据目录（`/var/lib/mcui-agent`）继续使用 nftables 表 `inet mcui_hysteria_hop` 与 iptables/ip6tables 链 `MCUI_HYSTERIA_HOP`；其他数据目录会自动按路径哈希派生独立表/链名（如 `mcui_hysteria_hop_<hash>` / `MCUI_HYSTERIA_HOP_<HASH>`），多实例启停或同步不会互相清空规则。
+  - **端口与网络栈**：同机多 Agent 需自行规划互不重叠的代理入站端口与 Hysteria 2 `hopPorts` 范围；ACME HTTP-01 校验仅临时监听 `:80`，多个实例无法同时占用 `:80`（端口被占用时会安全降级返回 `Listening: false`）；运行多个 `tsubasa-tun` 实例时需避开重叠端口与 TUN 网段，并注意停止时 `SIGTERM` 会回滚宿主机 `ip_forward` 与网关 NAT 规则。
+- **无服务管理器环境**：在容器等既无 `systemd` 也无 `OpenRC` 的环境中，脚本仍会下载二进制并生成 `/etc/<服务名>/agent.json`，需自行托管启动与重启：
   ```sh
   /usr/local/bin/mcui-agent -config /etc/mcui-agent/agent.json
   ```

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -40,17 +41,45 @@ func (s *NodeService) SetEventHook(fn func(eventType, title, body string)) {
 	s.eventHook = fn
 }
 
+const (
+	DefaultAgentService      = "mcui-agent"
+	CustomAgentServicePrefix = "mcui-agent-"
+)
+
+var agentServiceSuffixRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,35}$`)
+
+// NormalizeAgentService validates and normalizes an Agent service name.
+// Empty string or "mcui-agent" normalizes to "" (meaning the default service).
+// Custom names must start with "mcui-agent-" followed by 1-36 lowercase ASCII
+// letters, digits, hyphens, or underscores.
+func NormalizeAgentService(raw string) (string, error) {
+	name := strings.TrimSpace(raw)
+	if name == "" || name == DefaultAgentService {
+		return "", nil
+	}
+	if !strings.HasPrefix(name, CustomAgentServicePrefix) {
+		return "", errors.New(`agent service name must be "mcui-agent" or start with "mcui-agent-"`)
+	}
+	suffix := strings.TrimPrefix(name, CustomAgentServicePrefix)
+	if !agentServiceSuffixRE.MatchString(suffix) {
+		return "", errors.New("agent service suffix must be 1-36 lowercase letters, digits, hyphens, or underscores, starting with a letter or digit")
+	}
+	return CustomAgentServicePrefix + suffix, nil
+}
+
 type CreateNodeInput struct {
-	Name       string `json:"name"`
-	PublicHost string `json:"publicHost"`
-	Remark     string `json:"remark"`
+	Name         string `json:"name"`
+	PublicHost   string `json:"publicHost"`
+	AgentService string `json:"agentService,omitempty"`
+	Remark       string `json:"remark"`
 }
 
 type UpdateNodeInput struct {
-	Name       string `json:"name"`
-	PublicHost string `json:"publicHost"`
-	Remark     string `json:"remark"`
-	Enabled    *bool  `json:"enabled,omitempty"`
+	Name         string  `json:"name"`
+	PublicHost   string  `json:"publicHost"`
+	AgentService *string `json:"agentService,omitempty"`
+	Remark       string  `json:"remark"`
+	Enabled      *bool   `json:"enabled,omitempty"`
 }
 
 type NodeWithEnroll struct {
@@ -63,6 +92,10 @@ func (s *NodeService) CreateNode(in CreateNodeInput) (*NodeWithEnroll, error) {
 	if name == "" {
 		return nil, errors.New("node name is required")
 	}
+	agentService, err := NormalizeAgentService(in.AgentService)
+	if err != nil {
+		return nil, err
+	}
 	enrollToken, err := crypto.RandomHex(20)
 	if err != nil {
 		return nil, err
@@ -70,6 +103,7 @@ func (s *NodeService) CreateNode(in CreateNodeInput) (*NodeWithEnroll, error) {
 	node := model.Node{
 		Name:            name,
 		PublicHost:      strings.TrimSpace(in.PublicHost),
+		AgentService:    agentService,
 		Remark:          strings.TrimSpace(in.Remark),
 		Enabled:         true,
 		EnrollTokenHash: crypto.SHA256Hex(enrollToken),
@@ -113,6 +147,13 @@ func (s *NodeService) UpdateNode(nodeID uint, in UpdateNodeInput) (*model.Node, 
 	}
 	if name := strings.TrimSpace(in.Name); name != "" {
 		updates["name"] = name
+	}
+	if in.AgentService != nil {
+		agentService, err := NormalizeAgentService(*in.AgentService)
+		if err != nil {
+			return nil, err
+		}
+		updates["agent_service"] = agentService
 	}
 	if in.Enabled != nil {
 		updates["enabled"] = *in.Enabled

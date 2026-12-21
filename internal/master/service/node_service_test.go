@@ -84,3 +84,91 @@ func TestNodeService_EndToEnd(t *testing.T) {
 		t.Fatalf("Cores = %+v, want single uninstalled xray core", got.Cores)
 	}
 }
+
+func TestNormalizeAgentService(t *testing.T) {
+	for _, tc := range []struct {
+		raw     string
+		want    string
+		wantErr bool
+	}{
+		{raw: "", want: ""},
+		{raw: "   ", want: ""},
+		{raw: "mcui-agent", want: ""},
+		{raw: "mcui-agent-2", want: "mcui-agent-2"},
+		{raw: "mcui-agent-hk_node-01", want: "mcui-agent-hk_node-01"},
+		{raw: "sshd", wantErr: true},
+		{raw: "node2", wantErr: true},
+		{raw: "mcui-agent-", wantErr: true},
+		{raw: "mcui-agent--bad", wantErr: true},
+		{raw: "mcui-agent-Upper", wantErr: true},
+		{raw: "mcui-agent-../evil", wantErr: true},
+		{raw: "mcui-agent-a;id", wantErr: true},
+		{raw: "mcui-agent-abcdefghijklmnopqrstuvwxyz01234567890", wantErr: true},
+	} {
+		got, err := service.NormalizeAgentService(tc.raw)
+		if (err != nil) != tc.wantErr {
+			t.Fatalf("NormalizeAgentService(%q) err = %v, wantErr %t", tc.raw, err, tc.wantErr)
+		}
+		if err == nil && got != tc.want {
+			t.Fatalf("NormalizeAgentService(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestNodeService_AgentServicePersistence(t *testing.T) {
+	gdb, err := db.Open(filepath.Join(t.TempDir(), "mcui.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	ns := service.NewNodeService(gdb, tunnel.NewManager(), hub.New())
+
+	if _, err := ns.CreateNode(service.CreateNodeInput{
+		Name:         "bad-svc",
+		AgentService: "sshd",
+	}); err == nil {
+		t.Fatal("expected invalid AgentService to be rejected on CreateNode")
+	}
+
+	created, err := ns.CreateNode(service.CreateNodeInput{
+		Name:         "multi-01",
+		PublicHost:   "m1.example.com",
+		AgentService: "mcui-agent-node2",
+	})
+	if err != nil {
+		t.Fatalf("CreateNode: %v", err)
+	}
+	if created.Node.AgentService != "mcui-agent-node2" {
+		t.Fatalf("AgentService = %q, want mcui-agent-node2", created.Node.AgentService)
+	}
+
+	// Updating without AgentService pointer must preserve the persisted value.
+	updated, err := ns.UpdateNode(created.Node.ID, service.UpdateNodeInput{
+		Name:       "multi-01",
+		PublicHost: "m1-new.example.com",
+	})
+	if err != nil {
+		t.Fatalf("UpdateNode preserve: %v", err)
+	}
+	if updated.AgentService != "mcui-agent-node2" {
+		t.Fatalf("AgentService after partial update = %q, want mcui-agent-node2", updated.AgentService)
+	}
+
+	bad := "nginx"
+	if _, err := ns.UpdateNode(created.Node.ID, service.UpdateNodeInput{
+		AgentService: &bad,
+	}); err == nil {
+		t.Fatal("expected invalid AgentService to be rejected on UpdateNode")
+	}
+
+	// Explicitly clearing resets to default (empty string).
+	empty := ""
+	cleared, err := ns.UpdateNode(created.Node.ID, service.UpdateNodeInput{
+		AgentService: &empty,
+	})
+	if err != nil {
+		t.Fatalf("UpdateNode clear: %v", err)
+	}
+	if cleared.AgentService != "" {
+		t.Fatalf("AgentService after clear = %q, want empty", cleared.AgentService)
+	}
+}

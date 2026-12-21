@@ -19,6 +19,7 @@ type Node struct {
 	ID              uint   `json:"id" gorm:"primaryKey;autoIncrement"`
 	Name            string `json:"name" gorm:"uniqueIndex;size:128;not null"`
 	PublicHost      string `json:"publicHost" gorm:"size:255"`
+	AgentService    string `json:"agentService,omitempty" gorm:"size:64;default:''"`
 	Remark          string `json:"remark" gorm:"size:255"`
 	Enabled         bool   `json:"enabled" gorm:"default:true"`
 	EnrollTokenHash string `json:"-" gorm:"index;size:64"`

@@ -41,6 +41,7 @@ export interface NodeItem {
   id: number;
   name: string;
   publicHost: string;
+  agentService?: string;
   remark: string;
   enabled: boolean;
   configDirty: boolean;

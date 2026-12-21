@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,24 +31,63 @@ type persistedHopRule struct {
 	Port  int    `json:"port"`
 }
 
+const (
+	defaultPortHopNFTTable      = "mcui_hysteria_hop"
+	defaultPortHopIPTablesChain = "MCUI_HYSTERIA_HOP"
+	defaultAgentDataDir         = "/var/lib/mcui-agent"
+)
+
+func portHopFirewallNames(statePath string) (nftTable, iptablesChain string) {
+	trimmed := strings.TrimSpace(statePath)
+	if trimmed == "" {
+		return defaultPortHopNFTTable, defaultPortHopIPTablesChain
+	}
+	dataDir := filepath.Clean(filepath.Dir(trimmed))
+	if dataDir == defaultAgentDataDir {
+		return defaultPortHopNFTTable, defaultPortHopIPTablesChain
+	}
+	sum := sha256.Sum256([]byte(dataDir))
+	suffix := hex.EncodeToString(sum[:4])
+	return defaultPortHopNFTTable + "_" + suffix, defaultPortHopIPTablesChain + "_" + strings.ToUpper(suffix)
+}
+
 // PortHopManager coordinates host NAT port-hopping rules across proxy cores
 // and persists desired rules so Agent restarts restore them automatically.
 type PortHopManager struct {
-	mu        sync.Mutex
-	statePath string
-	desired   map[proto.CoreType][]hopRule
-	active    map[proto.CoreType]bool
-	applyFn   func(context.Context, []hopRule) error
+	mu            sync.Mutex
+	statePath     string
+	nftTable      string
+	iptablesChain string
+	desired       map[proto.CoreType][]hopRule
+	active        map[proto.CoreType]bool
+	applyFn       func(context.Context, []hopRule) error
 }
 
 func NewPortHopManager(statePath string) *PortHopManager {
+	nftTable, iptablesChain := portHopFirewallNames(statePath)
 	m := &PortHopManager{
-		statePath: statePath,
-		desired:   make(map[proto.CoreType][]hopRule),
-		active:    make(map[proto.CoreType]bool),
+		statePath:     statePath,
+		nftTable:      nftTable,
+		iptablesChain: iptablesChain,
+		desired:       make(map[proto.CoreType][]hopRule),
+		active:        make(map[proto.CoreType]bool),
 	}
 	m.applyFn = m.applyPlatform
 	return m
+}
+
+func (m *PortHopManager) effectiveNFTTable() string {
+	if m.nftTable != "" {
+		return m.nftTable
+	}
+	return defaultPortHopNFTTable
+}
+
+func (m *PortHopManager) effectiveIPTablesChain() string {
+	if m.iptablesChain != "" {
+		return m.iptablesChain
+	}
+	return defaultPortHopIPTablesChain
 }
 
 func newPortHopManager() *PortHopManager {
@@ -520,24 +561,25 @@ func (m *PortHopManager) applyPlatform(ctx context.Context, rules []hopRule) err
 }
 
 func (m *PortHopManager) applyNFT(ctx context.Context, rules []hopRule) error {
+	table := m.effectiveNFTTable()
 	if len(rules) == 0 {
-		if err := exec.CommandContext(ctx, "nft", "delete", "table", "inet", "mcui_hysteria_hop").Run(); err != nil {
+		if err := exec.CommandContext(ctx, "nft", "delete", "table", "inet", table).Run(); err != nil {
 			return nil
 		}
 		return nil
 	}
-	if err := exec.CommandContext(ctx, "nft", "list", "chain", "inet", "mcui_hysteria_hop", "prerouting").Run(); err != nil {
-		if err := exec.CommandContext(ctx, "nft", "add", "table", "inet", "mcui_hysteria_hop").Run(); err != nil {
+	if err := exec.CommandContext(ctx, "nft", "list", "chain", "inet", table, "prerouting").Run(); err != nil {
+		if err := exec.CommandContext(ctx, "nft", "add", "table", "inet", table).Run(); err != nil {
 			return err
 		}
-		if err := exec.CommandContext(ctx, "nft", "add", "chain", "inet", "mcui_hysteria_hop", "prerouting", "{", "type", "nat", "hook", "prerouting", "priority", "dstnat", ";", "policy", "accept", ";", "}").Run(); err != nil {
+		if err := exec.CommandContext(ctx, "nft", "add", "chain", "inet", table, "prerouting", "{", "type", "nat", "hook", "prerouting", "priority", "dstnat", ";", "policy", "accept", ";", "}").Run(); err != nil {
 			return err
 		}
 	}
 	var script strings.Builder
-	script.WriteString("flush chain inet mcui_hysteria_hop prerouting\n")
+	script.WriteString(fmt.Sprintf("flush chain inet %s prerouting\n", table))
 	for _, rule := range rules {
-		script.WriteString(fmt.Sprintf("add rule inet mcui_hysteria_hop prerouting udp dport %s redirect to :%d\n", rule.ports, rule.port))
+		script.WriteString(fmt.Sprintf("add rule inet %s prerouting udp dport %s redirect to :%d\n", table, rule.ports, rule.port))
 	}
 	cmd := exec.CommandContext(ctx, "nft", "-f", "-")
 	cmd.Stdin = strings.NewReader(script.String())
@@ -552,7 +594,7 @@ func (m *PortHopManager) applyIPTables(ctx context.Context, rules []hopRule) err
 }
 
 func (m *PortHopManager) applyIPTablesWithBinary(ctx context.Context, bin string, rules []hopRule) error {
-	const table = "MCUI_HYSTERIA_HOP"
+	table := m.effectiveIPTablesChain()
 	if len(rules) == 0 {
 		if err := exec.CommandContext(ctx, bin, "-t", "nat", "-F", table).Run(); err != nil {
 			return nil

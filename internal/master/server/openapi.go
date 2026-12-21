@@ -163,10 +163,11 @@ func buildOpenAPISpec() map[string]any {
 				"NodeInput": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"name":       map[string]any{"type": "string"},
-						"publicHost": map[string]any{"type": "string"},
-						"remark":     map[string]any{"type": "string"},
-						"enabled":    map[string]any{"type": "boolean"},
+						"name":         map[string]any{"type": "string"},
+						"publicHost":   map[string]any{"type": "string"},
+						"agentService": map[string]any{"type": "string", "description": "Optional Agent service name for multi-Agent hosts. Empty or 'mcui-agent' uses the default service; custom names must use the 'mcui-agent-' prefix followed by 1-36 lowercase letters, digits, hyphens, or underscores."},
+						"remark":       map[string]any{"type": "string"},
+						"enabled":      map[string]any{"type": "boolean"},
 					},
 				},
 				"InboundInput": map[string]any{

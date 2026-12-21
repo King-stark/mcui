@@ -50,6 +50,21 @@ import { useI18n } from './i18n';
 
 type StatusFilter = 'all' | 'online' | 'offline';
 
+const DEFAULT_AGENT_SERVICE = 'mcui-agent';
+const CUSTOM_AGENT_SERVICE_PREFIX = 'mcui-agent-';
+const AGENT_SERVICE_SUFFIX_RE = /^[a-z0-9][a-z0-9_-]{0,35}$/;
+
+function extractAgentServiceSuffix(fullName?: string): string {
+  const name = (fullName ?? '').trim();
+  if (!name || name === DEFAULT_AGENT_SERVICE) return '';
+  return name.startsWith(CUSTOM_AGENT_SERVICE_PREFIX) ? name.slice(CUSTOM_AGENT_SERVICE_PREFIX.length) : name;
+}
+
+function toFullAgentService(suffix?: string): string {
+  const trimmed = (suffix ?? '').trim();
+  return trimmed ? `${CUSTOM_AGENT_SERVICE_PREFIX}${trimmed}` : '';
+}
+
 export default function NodesPage() {
   const { tx } = useI18n();
   const qc = useQueryClient();
@@ -60,7 +75,12 @@ export default function NodesPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
   const [editingNode, setEditingNode] = useState<NodeItem | null>(null);
-  const [enrollModal, setEnrollModal] = useState<{ nodeId: number; nodeName: string; token: string } | null>(null);
+  const [enrollModal, setEnrollModal] = useState<{
+    nodeId: number;
+    nodeName: string;
+    agentService: string;
+    token: string;
+  } | null>(null);
   const [rotatingToken, setRotatingToken] = useState(false);
   const [insecure, setInsecure] = useState(false);
   const [logsModal, setLogsModal] = useState<{
@@ -102,6 +122,7 @@ export default function NodesPage() {
       return (
         n.name.toLowerCase().includes(q) ||
         (n.publicHost || '').toLowerCase().includes(q) ||
+        (n.agentService || '').toLowerCase().includes(q) ||
         (n.publicIpv4 || '').toLowerCase().includes(q) ||
         (n.hostname || '').toLowerCase().includes(q) ||
         (n.remark || '').toLowerCase().includes(q)
@@ -110,23 +131,47 @@ export default function NodesPage() {
   }, [nodes, keyword, statusFilter]);
 
   const createMutation = useMutation({
-    mutationFn: (values: { name: string; publicHost: string; remark: string }) =>
-      apiRequest<NodeWithEnroll>('/api/nodes', { method: 'POST', body: JSON.stringify(values) }),
+    mutationFn: (values: { name: string; publicHost?: string; agentServiceSuffix?: string; remark?: string }) =>
+      apiRequest<NodeWithEnroll>('/api/nodes', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: values.name,
+          publicHost: values.publicHost ?? '',
+          agentService: toFullAgentService(values.agentServiceSuffix),
+          remark: values.remark ?? '',
+        }),
+      }),
     onSuccess: (data) => {
       setCreateOpen(false);
       form.resetFields();
       qc.invalidateQueries({ queryKey: ['nodes'] });
       qc.invalidateQueries({ queryKey: ['overview'] });
-      setEnrollModal({ nodeId: data.node.id, nodeName: data.node.name, token: data.enrollToken });
+      setEnrollModal({
+        nodeId: data.node.id,
+        nodeName: data.node.name,
+        agentService: data.node.agentService || '',
+        token: data.enrollToken,
+      });
     },
     onError: (e: Error) => message.error(e.message),
   });
 
   const updateMutation = useMutation({
-    mutationFn: (payload: { id: number; name: string; publicHost: string; remark: string }) =>
+    mutationFn: (payload: {
+      id: number;
+      name: string;
+      publicHost?: string;
+      agentServiceSuffix?: string;
+      remark?: string;
+    }) =>
       apiRequest<NodeItem>(`/api/nodes/${payload.id}`, {
         method: 'PUT',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          name: payload.name,
+          publicHost: payload.publicHost ?? '',
+          agentService: toFullAgentService(payload.agentServiceSuffix),
+          remark: payload.remark ?? '',
+        }),
       }),
     onSuccess: () => {
       setEditingNode(null);
@@ -158,14 +203,19 @@ export default function NodesPage() {
   });
 
   const openCommandsModal = (node: NodeItem) => {
-    setEnrollModal({ nodeId: node.id, nodeName: node.name, token: '' });
+    setEnrollModal({
+      nodeId: node.id,
+      nodeName: node.name,
+      agentService: node.agentService || '',
+      token: '',
+    });
   };
 
-  const rotateToken = async (nodeId: number, nodeName: string) => {
+  const rotateToken = async (nodeId: number, nodeName: string, agentService: string) => {
     setRotatingToken(true);
     try {
       const res = await apiRequest<{ enrollToken: string }>(`/api/nodes/${nodeId}/enroll-token`, { method: 'POST' });
-      setEnrollModal({ nodeId, nodeName, token: res.enrollToken });
+      setEnrollModal({ nodeId, nodeName, agentService, token: res.enrollToken });
       message.success(tx('已生成新的安装令牌', 'Generated new enroll token'));
     } catch (e) {
       message.error(e instanceof Error ? e.message : tx('生成令牌失败', 'Failed to generate token'));
@@ -187,12 +237,28 @@ export default function NodesPage() {
     }
   };
 
-  const buildAgentCmd = (action: 'install' | 'update' | 'uninstall', token: string) => {
+  const buildAgentCmd = (action: 'install' | 'update' | 'uninstall', token: string, agentService?: string) => {
     const origin = window.location.origin;
     const curlInsecure = insecure ? ' -k' : '';
     const scriptInsecure = insecure && action !== 'uninstall' ? ' --insecure' : '';
     const enroll = action === 'install' ? ` --token ${token || '<ENROLL_TOKEN>'}` : '';
-    return `curl -fsSL${curlInsecure} ${origin}/install-agent.sh | sh -s -- ${action}${enroll}${scriptInsecure}`;
+    const serviceFlag = agentService ? ` --service ${agentService}` : '';
+    return `curl -fsSL${curlInsecure} ${origin}/install-agent.sh | sh -s -- ${action}${enroll}${serviceFlag}${scriptInsecure}`;
+  };
+
+  const agentServiceSuffixRule = {
+    validator: (_: unknown, value?: string) => {
+      const trimmed = (value ?? '').trim();
+      if (!trimmed || AGENT_SERVICE_SUFFIX_RE.test(trimmed)) return Promise.resolve();
+      return Promise.reject(
+        new Error(
+          tx(
+            '后缀须为 1–36 位小写字母、数字、连字符或下划线，且以字母或数字开头',
+            'Suffix must be 1–36 lowercase letters, digits, hyphens, or underscores, starting with a letter or digit',
+          ),
+        ),
+      );
+    },
   };
 
   return (
@@ -344,6 +410,7 @@ export default function NodesPage() {
                           editForm.setFieldsValue({
                             name: n.name,
                             publicHost: n.publicHost,
+                            agentServiceSuffix: extractAgentServiceSuffix(n.agentService),
                             remark: n.remark,
                           });
                         }}
@@ -435,6 +502,24 @@ export default function NodesPage() {
           >
             <Input placeholder={tx('例如: hk1.example.com 或 203.0.113.8', 'e.g. hk1.example.com or 203.0.113.8')} />
           </Form.Item>
+          <Form.Item
+            name="agentServiceSuffix"
+            label={tx('Agent 服务名后缀 (选填，用于一机多 Agent)', 'Agent Service Suffix (optional, multi-Agent host)')}
+            rules={[agentServiceSuffixRule]}
+            extra={tx(
+              '留空使用默认服务名 mcui-agent；填写后自动添加固定前缀 mcui-agent-，并按服务名隔离二进制、配置、数据与防火墙规则。',
+              'Leave blank for default mcui-agent. Custom values use the fixed mcui-agent- prefix with isolated binary, config, data, and firewall rules.',
+            )}
+          >
+            <Input
+              prefix={
+                <Typography.Text type="secondary" className="mono" style={{ userSelect: 'none' }}>
+                  {CUSTOM_AGENT_SERVICE_PREFIX}
+                </Typography.Text>
+              }
+              placeholder={tx('例如: node2 / hk-b', 'e.g. node2 / hk-b')}
+            />
+          </Form.Item>
           <Form.Item name="remark" label={tx('备注', 'Remark')}>
             <Input placeholder={tx('机房 / 带宽备注', 'Datacenter / bandwidth note')} />
           </Form.Item>
@@ -461,6 +546,24 @@ export default function NodesPage() {
           <Form.Item name="publicHost" label={tx('连接域名 / 公网 IP', 'Public Host / IP')}>
             <Input />
           </Form.Item>
+          <Form.Item
+            name="agentServiceSuffix"
+            label={tx('Agent 服务名后缀 (选填)', 'Agent Service Suffix (optional)')}
+            rules={[agentServiceSuffixRule]}
+            extra={tx(
+              '留空为默认 mcui-agent。修改此项仅更新主控记录与操作命令，不会自动重命名服务器上已安装的服务。',
+              'Leave blank for default mcui-agent. Updating this only changes the saved record and generated commands; it does not rename an installed service.',
+            )}
+          >
+            <Input
+              prefix={
+                <Typography.Text type="secondary" className="mono" style={{ userSelect: 'none' }}>
+                  {CUSTOM_AGENT_SERVICE_PREFIX}
+                </Typography.Text>
+              }
+              placeholder={tx('例如: node2 / hk-b', 'e.g. node2 / hk-b')}
+            />
+          </Form.Item>
           <Form.Item name="remark" label={tx('备注', 'Remark')}>
             <Input />
           </Form.Item>
@@ -481,7 +584,21 @@ export default function NodesPage() {
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           <div>
             <Typography.Text strong>{tx('配置选项', 'Options')}</Typography.Text>
-            <div style={{ marginTop: 8 }}>
+            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <Space>
+                <Typography.Text type="secondary">{tx('Agent 服务名：', 'Agent Service:')}</Typography.Text>
+                <Tag className="mono" style={{ marginInlineEnd: 0 }}>
+                  {enrollModal?.agentService || DEFAULT_AGENT_SERVICE}
+                </Tag>
+              </Space>
+              {enrollModal?.agentService && (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {tx('实例路径：', 'Instance paths: ')}
+                  <span className="mono">
+                    {`/usr/local/bin/${enrollModal.agentService} · /etc/${enrollModal.agentService}/agent.json · /var/lib/${enrollModal.agentService}`}
+                  </span>
+                </Typography.Text>
+              )}
               <Space>
                 <Switch checked={insecure} onChange={setInsecure} aria-label={tx('关闭证书校验', 'Skip TLS verification')} />
                 <Typography.Text>{tx('关闭证书校验（insecure）', 'Skip TLS certificate verification (insecure)')}</Typography.Text>
@@ -492,8 +609,8 @@ export default function NodesPage() {
             type="info"
             showIcon
             title={tx(
-              '请在节点服务器上以 root 身份执行。Agent 主动连接主控，默认不安装代理内核。',
-              'Run as root on the node server. The Agent connects outbound to the master and installs no proxy cores by default.',
+              '请在节点服务器上以 root 身份执行。Agent 主动连接主控，默认不安装代理内核。同一台主机部署多个 Agent 时请确保各实例使用不同的服务名与不重叠的入站端口。',
+              'Run as root on the node server. The Agent connects outbound to the master and installs no proxy cores by default. When running multiple Agents on one host, use distinct service names and non-overlapping inbound ports.',
             )}
           />
           {([['install', tx('安装', 'Install')], ['update', tx('更新', 'Update')], ['uninstall', tx('卸载', 'Uninstall')]] as const).map(([action, label]) => (
@@ -506,7 +623,7 @@ export default function NodesPage() {
                       size="small"
                       icon={<SyncOutlined />}
                       loading={rotatingToken}
-                      onClick={() => rotateToken(enrollModal.nodeId, enrollModal.nodeName)}
+                      onClick={() => rotateToken(enrollModal.nodeId, enrollModal.nodeName, enrollModal.agentService)}
                     >
                       {enrollModal.token ? tx('轮换安装令牌', 'Rotate Token') : tx('生成安装令牌', 'Generate Token')}
                     </Button>
@@ -518,7 +635,7 @@ export default function NodesPage() {
                     onClick={async () => {
                       if (!enrollModal) return;
                       try {
-                        await copyToClipboard(buildAgentCmd(action, enrollModal.token));
+                        await copyToClipboard(buildAgentCmd(action, enrollModal.token, enrollModal.agentService));
                         message.success(tx(`${label}命令已复制`, `${label} command copied`));
                       } catch (e) {
                         message.error(e instanceof Error ? e.message : tx('复制失败，请手动复制命令', 'Copy failed, please copy manually'));
@@ -529,7 +646,7 @@ export default function NodesPage() {
                   </Button>
                 </Space>
               </Space>
-              <div className="code-box mono">{enrollModal ? buildAgentCmd(action, enrollModal.token) : ''}</div>
+              <div className="code-box mono">{enrollModal ? buildAgentCmd(action, enrollModal.token, enrollModal.agentService) : ''}</div>
             </div>
           ))}
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -568,6 +685,7 @@ export default function NodesPage() {
                   editForm.setFieldsValue({
                     name: activeNode.name,
                     publicHost: activeNode.publicHost,
+                    agentServiceSuffix: extractAgentServiceSuffix(activeNode.agentService),
                     remark: activeNode.remark,
                   });
                 }}
@@ -623,6 +741,9 @@ export default function NodesPage() {
               <Descriptions.Item label={tx('公网 IPv4', 'Public IPv4')}>{activeNode.publicIpv4 || '-'}</Descriptions.Item>
               <Descriptions.Item label={tx('公网 IPv6', 'Public IPv6')}>{activeNode.publicIpv6 || '-'}</Descriptions.Item>
               <Descriptions.Item label={tx('连接地址', 'Endpoint')}>{activeNode.publicHost || tx('自动使用公网 IP', 'Auto (public IP)')}</Descriptions.Item>
+              <Descriptions.Item label={tx('Agent 服务名', 'Agent Service')}>
+                <span className="mono">{activeNode.agentService || DEFAULT_AGENT_SERVICE}</span>
+              </Descriptions.Item>
               <Descriptions.Item label={tx('内存占用', 'Memory')}>
                 {activeNode.memTotal > 0
                   ? `${formatBytes(activeNode.memUsed)} / ${formatBytes(activeNode.memTotal)}`
