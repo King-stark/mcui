@@ -56,6 +56,7 @@ mcui/
 │       ├── sysinfo/            # 系统遥测、CPU 指数平滑采样与公网 IP 探测
 │       └── tunnel/             # Agent 侧反向 WebSocket/Yamux 客户端
 ├── frontend/                   # React 19 + Ant Design 6 + Vite + TypeScript 前端
+│   ├── public/                 # 内嵌静态图标资产（favicon.svg / favicon.ico / apple-touch-icon.png）
 │   └── src/cores.ts            # 多内核能力注册表（驱动入站表单与 UI 展示）
 ├── docs/                       # 技术参考文档与开发路线图
 ├── compose.yaml                # Docker Compose 部署配置

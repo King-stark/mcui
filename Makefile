@@ -21,4 +21,4 @@ test: build-frontend
 	go test -race ./...
 
 clean:
-	rm -rf bin internal/master/dist/assets internal/master/dist/index.html
+	rm -rf bin internal/master/dist/assets internal/master/dist/index.html internal/master/dist/favicon.svg internal/master/dist/favicon.ico internal/master/dist/apple-touch-icon.png

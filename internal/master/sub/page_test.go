@@ -62,7 +62,7 @@ func TestBuildSubscriptionInfoAndRenderHTML(t *testing.T) {
 	if strings.Contains(html, "<script>@example.com") {
 		t.Fatal("raw script tag was not escaped in HTML output")
 	}
-	for _, want := range []string{"alice&#43;&lt;script&gt;@example.com", "正常可用", "uk-01", "Reality-443", "https://sub.example.com:2096/s/custom/alice-01"} {
+	for _, want := range []string{"alice&#43;&lt;script&gt;@example.com", "data:image/svg+xml,", "正常可用", "uk-01", "Reality-443", "https://sub.example.com:2096/s/custom/alice-01"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("rendered HTML missing %q", want)
 		}

@@ -202,6 +202,12 @@ export function applyThemeToDocument(config: ThemeConfig, resolvedDark: boolean)
   root.style.setProperty('--mcui-accent-gradient', palette.gradient);
   root.style.setProperty('--mcui-accent-shadow', palette.shadowColor);
   root.style.setProperty('--mcui-login-glow', resolvedDark ? palette.glowDark : palette.glowLight);
+
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    const is3d = config.style === '3d';
+    meta.setAttribute('content', resolvedDark ? (is3d ? '#090d14' : '#0b0f17') : is3d ? '#edf1f7' : '#f4f6fa');
+  }
 }
 
 export function buildAntdTheme(config: ThemeConfig, resolvedDark: boolean): AntdThemeConfig {

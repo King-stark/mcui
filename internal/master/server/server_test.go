@@ -438,6 +438,48 @@ func TestSPARoutingFallbackAndBoundaries(t *testing.T) {
 			t.Fatalf("GET %s body did not match nonce-injected index.html", spaPath)
 		}
 	}
+
+	for _, icon := range []struct {
+		path       string
+		wantCTPart string
+	}{
+		{"/favicon.svg", "svg"},
+		{"/favicon.ico", "icon"},
+		{"/apple-touch-icon.png", "image/png"},
+	} {
+		if _, err := fs.Stat(dist.Assets, strings.TrimPrefix(icon.path, "/")); err != nil {
+			continue
+		}
+		req := httptest.NewRequest(http.MethodGet, icon.path, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", icon.path, rec.Code)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=86400" {
+			t.Fatalf("GET %s Cache-Control = %q, want public, max-age=86400", icon.path, cc)
+		}
+		if ct := strings.ToLower(rec.Header().Get("Content-Type")); !strings.Contains(ct, icon.wantCTPart) {
+			t.Fatalf("GET %s Content-Type = %q, want substring %q", icon.path, ct, icon.wantCTPart)
+		}
+	}
+
+	bpSrv, err := server.New(gdb, tunnel.NewManager(), hub.New(), server.Config{BinDir: t.TempDir(), BasePath: "/panel"})
+	if err != nil {
+		t.Fatalf("server.New with basePath: %v", err)
+	}
+	bpReq := httptest.NewRequest(http.MethodGet, "/panel/overview", nil)
+	bpRec := httptest.NewRecorder()
+	bpSrv.Handler().ServeHTTP(bpRec, bpReq)
+	if bpRec.Code != http.StatusOK {
+		t.Fatalf("GET /panel/overview status = %d, want 200", bpRec.Code)
+	}
+	bpBody := bpRec.Body.String()
+	for _, want := range []string{`href="/panel/favicon.svg"`, `href="/panel/favicon.ico"`, `href="/panel/apple-touch-icon.png"`} {
+		if strings.Contains(string(indexBytes), strings.Replace(want, "/panel/", "/", 1)) && !strings.Contains(bpBody, want) {
+			t.Fatalf("basePath HTML did not rewrite icon link to %s", want)
+		}
+	}
 }
 
 func TestGetClientLinks_IncludesNodeName(t *testing.T) {

@@ -34,6 +34,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError, apiRequest, withBasePath, type NodeItem, type User } from './api';
 import { useI18n } from './i18n';
+import BrandLogo from './BrandLogo';
 import LoginView from './LoginView';
 
 const OverviewPage = lazy(() => import('./OverviewPage'));
@@ -349,24 +350,7 @@ export default function App() {
         color: 'inherit',
       }}
     >
-      <div
-        style={{
-          width: 30,
-          height: 30,
-          borderRadius: 8,
-          background: 'var(--mcui-accent-gradient)',
-          color: '#fff',
-          fontWeight: 700,
-          fontSize: 15,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-          boxShadow: '0 4px 12px -4px var(--mcui-accent-shadow)',
-        }}
-      >
-        M
-      </div>
+      <BrandLogo size={30} />
       {!collapsed && (
         <div style={{ lineHeight: 1.15, overflow: 'hidden' }}>
           <Typography.Text strong style={{ fontSize: 15, letterSpacing: 0.3, display: 'block' }}>

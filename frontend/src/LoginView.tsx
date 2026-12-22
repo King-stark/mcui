@@ -2,6 +2,7 @@ import { Alert, Button, Card, Form, Input, Space, Tooltip, Typography, message }
 import { GlobalOutlined, LockOutlined, MoonOutlined, SafetyOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { ApiError, apiRequest, type User } from './api';
+import BrandLogo from './BrandLogo';
 import { useI18n } from './i18n';
 
 interface LoginViewProps {
@@ -75,23 +76,8 @@ export default function LoginView({ isDark, onToggleTheme, onSuccess }: LoginVie
         styles={{ body: { padding: '32px 28px 28px' } }}
       >
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              width: 46,
-              height: 46,
-              borderRadius: 12,
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 700,
-              fontSize: 19,
-              color: '#fff',
-              background: 'var(--mcui-accent-gradient)',
-              boxShadow: '0 8px 18px -6px var(--mcui-accent-shadow)',
-              marginBottom: 14,
-            }}
-          >
-            M
+          <div style={{ marginBottom: 14 }}>
+            <BrandLogo size={46} shadow="0 8px 18px -6px var(--mcui-accent-shadow)" />
           </div>
           <Typography.Title level={4} style={{ margin: '0 0 4px' }}>
             {tx('MCUI 分布式面板', 'MCUI Control Plane')}

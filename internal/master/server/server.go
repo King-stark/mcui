@@ -2545,6 +2545,8 @@ func (s *Server) spaHandler() http.Handler {
 			if f, err := fs.Stat(dist.Assets, cleanPath); err == nil && !f.IsDir() {
 				if strings.HasPrefix(cleanPath, "assets/") {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else if cleanPath == "favicon.svg" || cleanPath == "favicon.ico" || cleanPath == "apple-touch-icon.png" {
+					w.Header().Set("Cache-Control", "public, max-age=86400")
 				}
 				fileServer.ServeHTTP(w, r)
 				return
@@ -2572,6 +2574,8 @@ func (s *Server) spaHandler() http.Handler {
 			escapedBP := html.EscapeString(bp)
 			htmlStr = strings.ReplaceAll(htmlStr, `src="/assets/`, `src="`+escapedBP+`/assets/`)
 			htmlStr = strings.ReplaceAll(htmlStr, `href="/assets/`, `href="`+escapedBP+`/assets/`)
+			htmlStr = strings.ReplaceAll(htmlStr, `href="/favicon.`, `href="`+escapedBP+`/favicon.`)
+			htmlStr = strings.ReplaceAll(htmlStr, `href="/apple-touch-icon.png"`, `href="`+escapedBP+`/apple-touch-icon.png"`)
 		}
 		indexBytes = []byte(htmlStr)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
