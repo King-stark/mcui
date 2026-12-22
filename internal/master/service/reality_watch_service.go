@@ -264,7 +264,7 @@ func (s *RealityWatchService) SaveWatch(inboundID uint, in RealityWatchInput) (*
 			Spares:     string(sparesJSON),
 			Events:     "[]",
 		}
-		if cerr := s.db.Create(&row).Error; cerr != nil {
+		if cerr := insertFlag(s.db, &row, "auto_switch", watchFlag); cerr != nil {
 			return nil, cerr
 		}
 	} else if err != nil {

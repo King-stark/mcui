@@ -2,10 +2,8 @@ package service_test
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
 
-	"github.com/hurried9326/mcui/internal/master/db"
 	"github.com/hurried9326/mcui/internal/master/hub"
 	"github.com/hurried9326/mcui/internal/master/model"
 	"github.com/hurried9326/mcui/internal/master/service"
@@ -15,10 +13,7 @@ import (
 )
 
 func TestNodeService_EndToEnd(t *testing.T) {
-	gdb, err := db.Open(filepath.Join(t.TempDir(), "mcui.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
+	gdb := openReleaseTestDB(t)
 	tunnels := tunnel.NewManager()
 	wsHub := hub.New()
 	ns := service.NewNodeService(gdb, tunnels, wsHub)
@@ -119,10 +114,7 @@ func TestNormalizeAgentService(t *testing.T) {
 }
 
 func TestNodeService_AgentServicePersistence(t *testing.T) {
-	gdb, err := db.Open(filepath.Join(t.TempDir(), "mcui.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
+	gdb := openReleaseTestDB(t)
 	ns := service.NewNodeService(gdb, tunnel.NewManager(), hub.New())
 
 	if _, err := ns.CreateNode(service.CreateNodeInput{

@@ -453,34 +453,19 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 		subTemplates   []model.SubscriptionTemplate
 		subProfiles    []model.SubscriptionProfile
 	)
-	// Pre-catalog snapshots have no subscription tables. If present, read them
-	// before touching live data; malformed JSON must not silently drop entries.
-	for _, rows := range []any{&subGroups, &subTemplates, &subProfiles} {
+	// Older snapshots may lack newer tables. Read every present table before
+	// touching live data; a scan error must not turn into an empty restore.
+	for _, rows := range []any{
+		&subGroups, &subTemplates, &subProfiles, &nodes, &nodeCores, &inbounds,
+		&clients, &clientInbounds, &settings, &xrayCfgs, &singboxCfgs, &certs,
+		&trafficStats, &uptimeStats, &hostRules, &realityWatches, &apiTokens,
+		&auditLogs, &subLogs,
+	} {
 		if snapDB.Migrator().HasTable(rows) {
 			if err := snapDB.Find(rows).Error; err != nil {
-				return nil, fmt.Errorf("read subscription catalog: %w", err)
+				return nil, fmt.Errorf("read snapshot %T: %w", rows, err)
 			}
 		}
-	}
-	_ = snapDB.Find(&nodes).Error
-	_ = snapDB.Find(&nodeCores).Error
-	_ = snapDB.Find(&inbounds).Error
-	_ = snapDB.Find(&clients).Error
-	_ = snapDB.Find(&clientInbounds).Error
-	_ = snapDB.Find(&settings).Error
-	_ = snapDB.Find(&xrayCfgs).Error
-	_ = snapDB.Find(&singboxCfgs).Error
-	_ = snapDB.Find(&certs).Error
-	_ = snapDB.Find(&trafficStats).Error
-	_ = snapDB.Find(&uptimeStats).Error
-	_ = snapDB.Find(&hostRules).Error
-	_ = snapDB.Find(&realityWatches).Error
-	_ = snapDB.Find(&apiTokens).Error
-	if snapDB.Migrator().HasTable(&model.AuditLog{}) {
-		_ = snapDB.Find(&auditLogs).Error
-	}
-	if snapDB.Migrator().HasTable(&model.SubAccessLog{}) {
-		_ = snapDB.Find(&subLogs).Error
 	}
 
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -528,7 +513,7 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 			for i := range nodes {
 				nodes[i].ConfigDirty = true
 			}
-			if err := tx.Create(&nodes).Error; err != nil {
+			if err := insertFlags(tx, nodes, "enabled", func(n *model.Node) (uint, *bool) { return n.ID, &n.Enabled }); err != nil {
 				return err
 			}
 		}
@@ -592,25 +577,17 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 				return err
 			}
 		}
-		if len(hostRules) > 0 {
-			if err := tx.CreateInBatches(&hostRules, 200).Error; err != nil {
-				return err
-			}
+		if err := insertFlags(tx, hostRules, "enable", hostRuleFlag); err != nil {
+			return err
 		}
-		if len(realityWatches) > 0 {
-			if err := tx.CreateInBatches(&realityWatches, 200).Error; err != nil {
-				return err
-			}
+		if err := insertFlags(tx, realityWatches, "auto_switch", watchFlag); err != nil {
+			return err
 		}
-		if len(apiTokens) > 0 {
-			if err := tx.CreateInBatches(&apiTokens, 200).Error; err != nil {
-				return err
-			}
+		if err := insertFlags(tx, apiTokens, "enabled", func(t *model.APIToken) (uint, *bool) { return t.ID, &t.Enabled }); err != nil {
+			return err
 		}
-		if len(auditLogs) > 0 {
-			if err := tx.CreateInBatches(&auditLogs, 200).Error; err != nil {
-				return err
-			}
+		if err := insertFlags(tx, auditLogs, "success", auditFlag); err != nil {
+			return err
 		}
 		if len(subLogs) > 0 {
 			if err := tx.CreateInBatches(&subLogs, 200).Error; err != nil {

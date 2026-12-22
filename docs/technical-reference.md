@@ -169,6 +169,8 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 
 ### 数据备份、恢复与 3x-ui 迁移
 
+恢复会保留快照中的节点、Host 规则和 API Token 启停状态、REALITY 自动切换开关以及操作日志的成功/失败标记。旧版快照可以缺少后来新增的表；读取已有表的数据出错时，会在替换当前数据前终止恢复。
+
 - **在线快照导出与恢复**：`POST /api/backup/export` 使用 SQLite `VACUUM INTO` 生成一致性数据库快照，连同 `<dataDir>/acme/` 证书密钥目录打包为 `.tar.gz`；若传入加密口令则使用 PBKDF2-HMAC-SHA256 + AES-256-GCM 封装为 `.mcui.bak`。`POST /api/backup/restore` 校验归档安全性后在事务内原子恢复数据表并同步 `acme/` 目录，同时递增 `SessionEpoch`、重载内存会话 HMAC 密钥、断开既有 Agent 隧道重连并标记节点待对账。`POST /api/backup/export`、`POST /api/backup/restore` 与 `PUT /api/backup/settings` 均要求交互式登录会话（禁止 API Token 调用）。
 - **远程定时备份**：支持在「系统设置 → 备份与迁移」配置按日/按周自动上传至 S3 兼容对象存储（原生 AWS SigV4）、WebDAV 或 Telegram Bot 文档，并支持手动立即触发（`POST /api/backup/run`）。
 - **3x-ui 一键迁移**：`POST /api/migration/3x-ui` 接收 `x-ui.db` 与目标 `nodeId` / `coreType`，自动导入 VLESS、VMess、Trojan、Shadowsocks 入站与客户端（合并 `client_traffics` 历史用量并建立多对多绑定），端口冲突或不支持协议将跳过并在导入报告中列出。

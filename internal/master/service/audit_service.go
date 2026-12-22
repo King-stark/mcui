@@ -48,7 +48,7 @@ func (s *AuditService) Record(username, ip, action, target, detail string, succe
 		Detail:   strings.TrimSpace(detail),
 		Success:  success,
 	}
-	_ = s.db.Create(&entry).Error
+	_ = insertFlag(s.db, &entry, "success", auditFlag)
 }
 
 func (s *AuditService) List(limit, offset int, action string) ([]model.AuditLog, int64, error) {

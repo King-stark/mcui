@@ -197,7 +197,7 @@ func (s *HostRuleService) Create(inboundID uint, in HostRuleInput) (*model.Inbou
 		AllowInsecure:   in.AllowInsecure,
 		ExcludeSubTypes: in.ExcludeSubTypes,
 	}
-	if err := s.db.Create(&rule).Error; err != nil {
+	if err := insertFlag(s.db, &rule, "enable", hostRuleFlag); err != nil {
 		return nil, err
 	}
 	return &rule, nil
