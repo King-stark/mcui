@@ -18,7 +18,8 @@
     <a href="#docker-compose-deployment">Docker Compose</a> ·
     <a href="#quick-start">Quick Start</a> ·
     <a href="#build-and-test-from-source">Build</a> ·
-    <a href="#documentation">Docs</a>
+    <a href="#documentation">Docs</a> ·
+    <a href="#disclaimer">Disclaimer</a>
   </p>
 </div>
 
@@ -279,6 +280,22 @@ MCUI draws inspiration from the following open-source projects:
 
 - **[MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui)**: Panel UX, centralized client management approach, and frontend stack choices.
 - **[ike-sh/NoBrand-OneClick](https://github.com/ike-sh/NoBrand-OneClick)**: Mieru (`mita`) inbound profile presets and traffic mode design.
+
+## Disclaimer
+
+> [!IMPORTANT]
+> By downloading, cloning, deploying, running, or otherwise using this project (including its source code, pre-built binaries, container images, scripts, and documentation), you acknowledge that you have read, understood, and agreed to all terms below. If you do not agree, stop using this project immediately and delete all related files.
+
+1. **Educational & Lawful Use Only**: This open-source software is provided strictly for personal learning, research, technical exchange, and authorized network administration or testing. It may only be used for lawful and compliant purposes.
+2. **Legal Compliance & Sole Responsibility**: Users must understand and strictly comply with all applicable laws, regulations, and policies in their own jurisdiction, the server hosting jurisdiction, transit jurisdictions, and any destination jurisdiction. All legal liability and consequences arising from using, deploying, distributing, or configuring this project rest solely with the user.
+3. **Prohibited Activities**: You must not use this project for cyberattacks, exploitation, unauthorized scanning or penetration testing, data theft, illegal access, interception/hijacking, bypassing unauthorized access controls, spam, malicious forwarding, intellectual property or privacy infringement, or any other unlawful, abusive, or unauthorized activity.
+4. **No Proxy Service & No Endorsement**: This project provides management panel source code and tooling only. It does not offer, sell, distribute, or operate any servers, proxy nodes, relays, subscription services, or content. The authors and contributors are not affiliated with, do not review or control, and do not endorse any third-party instances, nodes, subscriptions, modified forks, third-party builds/images, or services operated using this project.
+5. **Provided "AS IS" Without Warranty**: To the maximum extent permitted by applicable law, this project is provided "AS IS" and "AS AVAILABLE," without warranties of any kind—express, implied, or statutory—including but not limited to warranties of merchantability, fitness for a particular purpose, non-infringement, security, reliability, accuracy, completeness, absence of vulnerabilities or defects, or continued maintenance and updates.
+6. **Limitation of Liability**: To the maximum extent permitted by applicable law, under no legal theory (contract, tort including negligence, strict liability, or otherwise) shall the authors or contributors be liable for any direct, indirect, incidental, special, punitive, consequential, or exemplary damages arising out of or relating to the download, installation, use, misuse, inability to use, or reliance on this project—including without limitation data loss or corruption, system failure, service interruption, business or profit loss, reputational harm, account or asset suspension, costs, security incidents, or legal disputes—even if advised of the possibility of such damages.
+7. **Third-Party Components & External Services**: This project may interact with, download, or invoke third-party open-source cores and external services (e.g., `Xray-core`, `sing-box`, `Mieru`, `Tsubasa`, ACME certificate authorities, DNS/cloud providers, Telegram, LDAP/SMTP/S3/WebDAV). Those components and services are independently maintained and governed by their own licenses and terms of service; this project assumes no responsibility for their legality, security, reliability, or changes.
+8. **Configuration & Security Risk Assumption**: Network management software involves elevated privileges, exposed ports, stored credentials, cryptographic settings, and transport security (e.g., enabling unencrypted `SOCKS5`, disabling TLS verification, exposing admin ports, weak passwords, misconfigured routing, or unpatched vulnerabilities). Deployment, hardening, and operational security are solely the user's responsibility.
+9. **No Professional Advice & Right to Modify**: Documentation, example configs, and notes in this repository are for technical reference only and do not constitute legal, compliance, or commercial advice. The authors reserve the right to modify, suspend, or discontinue the project and to revise this disclaimer at any time; continued use constitutes acceptance of the updated terms.
+10. **Severability & Relationship to License**: If any provision of this disclaimer is held invalid or unenforceable by a court or authority of competent jurisdiction, it shall be narrowed or severed to the minimum extent necessary without affecting the remaining provisions. This disclaimer supplements the warranty disclaimer and limitation of liability provisions in the [GNU General Public License v3.0 (GPL-3.0)](LICENSE) (including Sections 15–17 and permitted supplemental disclaimers under Section 7) without altering the license rights granted therein.
 
 ## License
 
