@@ -20,6 +20,14 @@ func openEcosystemTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
+	// SQLite :memory: is private to a connection. The asynchronous token usage
+	// update and the assertions must use the same database as the migrations.
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := gdb.AutoMigrate(
 		&model.User{},
 		&model.Node{},
