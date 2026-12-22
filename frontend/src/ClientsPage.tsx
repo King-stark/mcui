@@ -21,6 +21,7 @@ import {
   message,
 } from 'antd';
 import {
+  BarChartOutlined,
   CopyOutlined,
   DeleteOutlined,
   EditOutlined,
@@ -34,6 +35,7 @@ import {
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import ClientTrafficDrawer from './ClientTrafficDrawer';
 import SubscriptionModal from './SubscriptionModal';
 import dayjs from 'dayjs';
 import {
@@ -109,6 +111,7 @@ export default function ClientsPage() {
   };
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ClientItem | null>(null);
+  const [trafficClient, setTrafficClient] = useState<ClientItem | null>(null);
   const [subClient, setSubClient] = useState<ClientItem | null>(null);
   const [subLogsClient, setSubLogsClient] = useState<ClientItem | null>(null);
   const [form] = Form.useForm<ClientFormValues>();
@@ -474,22 +477,17 @@ export default function ClientsPage() {
               width: 210,
               render: (_, r) => {
                 const used = r.up + r.down;
-                if (r.totalBytes <= 0) {
-                  return (
-                    <span className="mono mcui-nowrap" style={{ fontSize: 12.5 }}>
-                      {formatBytes(used)} / {tx('无限制', 'Unlimited')}
-                    </span>
-                  );
-                }
-                const pct = Math.min(100, Math.round((used / r.totalBytes) * 100));
+                const pct = r.totalBytes > 0 ? Math.min(100, (used / r.totalBytes) * 100) : 0;
                 const strokeColor = pct >= 100 ? 'var(--mcui-danger)' : pct >= 80 ? 'var(--mcui-warning)' : 'var(--mcui-accent)';
+                const label = `${formatBytes(used)} / ${r.totalBytes > 0 ? formatBytes(r.totalBytes) : tx('无限制', 'Unlimited')}`;
                 return (
-                  <div>
-                    <div className="mono mcui-nowrap" style={{ fontSize: 12 }}>
-                      {formatBytes(used)} / {formatBytes(r.totalBytes)}
-                    </div>
-                    <Progress percent={pct} size="small" showInfo={false} strokeColor={strokeColor} />
-                  </div>
+                  <Tooltip title={tx('查看流量统计', 'View traffic history')}>
+                    <button type="button" className="client-traffic-link" onClick={() => setTrafficClient(r)}
+                      aria-label={tx(`${r.email} 流量统计：${label}`, `Traffic history for ${r.email}: ${label}`)}>
+                      <span className="mono"><BarChartOutlined /> {label}</span>
+                      {r.totalBytes > 0 && <Progress percent={pct} size="small" showInfo={false} strokeColor={strokeColor} />}
+                    </button>
+                  </Tooltip>
                 );
               },
             },
@@ -561,6 +559,12 @@ export default function ClientsPage() {
                       trigger={['click']}
                       menu={{
                         items: [
+                          {
+                            key: 'traffic',
+                            icon: <BarChartOutlined />,
+                            label: tx('流量统计', 'Traffic history'),
+                            onClick: () => setTrafficClient(r),
+                          },
                           {
                             key: 'logs',
                             icon: <HistoryOutlined />,
@@ -850,6 +854,10 @@ export default function ClientsPage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      {trafficClient && (
+        <ClientTrafficDrawer client={trafficClient} onClose={() => setTrafficClient(null)} />
+      )}
 
       {subClient && (
         <SubscriptionModal

@@ -690,6 +690,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/clients/{id}", s.requireAdmin(s.handleDeleteClient))
 	mux.HandleFunc("POST /api/clients/{id}/reset-traffic", s.requireAdmin(s.handleResetClientTraffic))
 	mux.HandleFunc("POST /api/clients/{id}/reset-sub-id", s.requireAdmin(s.handleResetClientSubID))
+	mux.HandleFunc("GET /api/clients/{id}/traffic", s.requireScope(service.TokenScopeReadonly, s.handleClientTraffic))
 	mux.HandleFunc("GET /api/clients/{id}/sub-logs", s.requireScope(service.TokenScopeReadonly, s.handleListClientSubLogs))
 	mux.HandleFunc("GET /api/clients/{id}/links", s.requireAdmin(s.handleGetClientLinks))
 

@@ -63,7 +63,7 @@ flowchart LR
 | **双静态单二进制** | 纯 Go 编译（`CGO_ENABLED=0`），仅 `mcui-master`（内嵌前端 SPA + 管理 API + 聚合订阅）与 `mcui-agent`（无状态执行面），不依赖宿主机 glibc。 |
 | **Agent 零监听端口** | Agent 通过出站 WebSocket 主动连接 Master 并建立 `Yamux` 双向多路复用隧道，适用于 NAT 与严格防火墙等受限网络环境。 |
 | **按需安装 Core** | 节点裸装 Agent 不内置任何第三方网络内核；由管理员按需选择插槽下发、校验 SHA-256 并冒烟测试。 |
-| **全局客户端与聚合订阅** | 客户端定义一次即可跨节点、跨内核绑定，统一统计流量配额、到期时间与周期自动重置。 |
+| **全局客户端与聚合订阅** | 客户端定义一次即可跨节点、跨内核绑定，统一管理配额、到期与周期重置。点击「已用流量 / 配额」查看[客户端流量统计](docs/technical-reference.md#客户端流量统计)，支持 24 小时、7 天、30 天趋势与明细。 |
 | **可观测性与安全加固** | 时序流量趋势、备份与 `3x-ui` 迁移、多通道告警、Telegram Bot 命令、2FA、Scoped API Token、LDAP 与双栈 IP 证书。 |
 | **现代双语前端** | React 19 + Ant Design 6 + TypeScript，中/英一键切换、多套主题配色、WebSocket 实时推送与首屏加载优化。 |
 

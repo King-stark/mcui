@@ -145,35 +145,73 @@ func (s *StatsService) PruneOldStats(retentionDays int) error {
 	return s.db.Where("bucket_start < ?", cutoff).Delete(&model.NodeUptimeStat{}).Error
 }
 
-func (s *StatsService) GetAnalytics(rangeKey string) (*AnalyticsOverview, error) {
-	nowUTC := time.Now().UTC()
-	var (
-		buckets int
-		stepMs  int64
-		normKey string
-	)
+// trafficWindow aligns both dashboards to UTC buckets, including the current partial bucket.
+func trafficWindow(rangeKey string, nowMs int64) (string, int64, []TrafficPoint) {
+	stepMs, buckets := hourMillis, 24
 	switch rangeKey {
 	case "7d":
-		normKey = "7d"
-		stepMs = 6 * hourMillis
-		buckets = 28
+		stepMs, buckets = 6*hourMillis, 28
 	case "30d":
-		normKey = "30d"
-		stepMs = 24 * hourMillis
-		buckets = 30
+		stepMs, buckets = 24*hourMillis, 30
 	default:
-		normKey = "24h"
-		stepMs = hourMillis
-		buckets = 24
+		rangeKey = "24h"
 	}
-
-	currentStepEnd := (nowUTC.UnixMilli() / stepMs) * stepMs
-	startMs := currentStepEnd - int64(buckets-1)*stepMs
-
+	startMs := (nowMs/stepMs - int64(buckets-1)) * stepMs
 	series := make([]TrafficPoint, buckets)
-	for i := 0; i < buckets; i++ {
+	for i := range series {
 		series[i].Timestamp = startMs + int64(i)*stepMs
 	}
+	return rangeKey, stepMs, series
+}
+
+type ClientTraffic struct {
+	Range              string         `json:"range"`
+	StepMs             int64          `json:"stepMs"`
+	AsOf               int64          `json:"asOf"`
+	TotalUp            int64          `json:"totalUp"`
+	TotalDown          int64          `json:"totalDown"`
+	Series             []TrafficPoint `json:"series"`
+	UsedBytes          int64          `json:"usedBytes"`
+	QuotaBytes         int64          `json:"quotaBytes"`
+	LastTrafficResetAt int64          `json:"lastTrafficResetAt"`
+}
+
+// GetClientTraffic reads counters and history in one snapshot. A quota reset does
+// not split the hourly samples or remove traffic from the selected range.
+func (s *StatsService) GetClientTraffic(id uint, rangeKey string, now time.Time) (*ClientTraffic, error) {
+	result := &ClientTraffic{AsOf: now.UnixMilli()}
+	result.Range, result.StepMs, result.Series = trafficWindow(rangeKey, result.AsOf)
+	start := result.Series[0].Timestamp
+	var stats []model.TrafficStat
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var client model.Client
+		if err := tx.Select("id", "up", "down", "total_bytes", "last_traffic_reset_at").First(&client, id).Error; err != nil {
+			return err
+		}
+		result.UsedBytes = client.Up + client.Down
+		result.QuotaBytes = client.TotalBytes
+		result.LastTrafficResetAt = client.LastTrafficResetAt
+		return tx.Select("bucket_start", "up", "down").
+			Where("entity_type = ? AND entity_id = ? AND bucket_start BETWEEN ? AND ?", "client", id, start, truncateHourMs(result.AsOf)).
+			Find(&stats).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, st := range stats {
+		point := &result.Series[(st.BucketStart-start)/result.StepMs]
+		point.Up += st.Up
+		point.Down += st.Down
+		result.TotalUp += st.Up
+		result.TotalDown += st.Down
+	}
+	return result, nil
+}
+
+func (s *StatsService) GetAnalytics(rangeKey string) (*AnalyticsOverview, error) {
+	normKey, stepMs, series := trafficWindow(rangeKey, time.Now().UnixMilli())
+	startMs := series[0].Timestamp
+	buckets := len(series)
 
 	var stats []model.TrafficStat
 	if err := s.db.Where("bucket_start >= ?", startMs).Find(&stats).Error; err != nil {

@@ -159,6 +159,13 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 - **自动重置周期**：客户端支持配置 `trafficReset`（`never` / `daily` / `weekly` / `monthly`）与 `trafficResetDay`（每周 `1–7` 或每月 `1–31`，超出当月天数时自动钳位至月末）。后台循环每分钟检查到期周期边界（UTC 00:00），自动将已用上/下行与 80%/100% 告警标记清零，对未过期账号重新启用并标记关联节点待对账。
 - **时序聚合与清理**：Agent 上报的节点/客户端流量增量按 UTC 小时写入 `traffic_stats`，节点在线心跳每分钟采样写入 `node_uptime_stats`；系统每 6 小时自动清理 90 天前的历史聚合记录与日志。`GET /api/overview/analytics?range=24h|7d|30d` 返回趋势序列、平均在线率及 Top 节点/客户端排行。
 
+#### 客户端流量统计
+
+- **入口**：「客户端 → 已用流量 / 配额」或「更多操作 → 流量统计」。打开抽屉时才加载数据；切换范围或点击刷新获取新快照。悬停或键盘聚焦柱形可查看上下行，点击后定位并高亮对应明细。表格按最新时段在前显示。
+- **统计口径**：与概览页对齐为 UTC 时间。24 小时显示 24 个小时段，7 天显示 28 个 6 小时时段，30 天显示 30 个自然日；均包含当前尚未结束的时段，不是精确到分钟的滚动窗口。缺少增量的时段补零，只统计实际采集到的客户端流量，不将节点总流量分摊给客户端。无记录不一定代表未使用，例如 Tsubasa 不提供用户级流量。
+- **配额与历史**：顶部为客户端当前累计计数及剩余额度，下面是所选时段的历史合计。手动或周期重置不删除历史。图中虚线和表格「重置」标记指最近一次重置所在的时段，不拆分该时段内的流量。已导入的历史计数不反推小时增量。
+- **接口**：`GET /api/clients/{id}/traffic?range=24h|7d|30d`（管理员会话、`admin` 或 `readonly` 令牌）。省略范围默认 `24h`；无效范围返回 400，客户端不存在返回 404。`asOf` 为快照时间，`stepMs` 为时段长度，`series[].timestamp` 为 UTC 时段起点（均为毫秒）。`series[].up/down` 和 `totalUp/totalDown` 以字节计；`usedBytes`、`quotaBytes`（0 为不限）、`lastTrafficResetAt`（0 为暂无记录）独立描述配额。主控启动时自动建立按实体和时间查询的索引 `idx_traffic_entity_time`。
+
 ### 数据备份、恢复与 3x-ui 迁移
 
 - **在线快照导出与恢复**：`POST /api/backup/export` 使用 SQLite `VACUUM INTO` 生成一致性数据库快照，连同 `<dataDir>/acme/` 证书密钥目录打包为 `.tar.gz`；若传入加密口令则使用 PBKDF2-HMAC-SHA256 + AES-256-GCM 封装为 `.mcui.bak`。`POST /api/backup/restore` 校验归档安全性后在事务内原子恢复数据表并同步 `acme/` 目录，同时递增 `SessionEpoch`、重载内存会话 HMAC 密钥、断开既有 Agent 隧道重连并标记节点待对账。`POST /api/backup/export`、`POST /api/backup/restore` 与 `PUT /api/backup/settings` 均要求交互式登录会话（禁止 API Token 调用）。

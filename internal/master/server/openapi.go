@@ -515,6 +515,15 @@ func buildOpenAPISpec() map[string]any {
 			"/api/clients/{id}/reset-sub-id": map[string]any{
 				"post": makeOp(opOpts{summary: "Rotate client subscription token (subId)", tag: "Clients", scope: "admin", params: []map[string]any{idParam}}),
 			},
+			"/api/clients/{id}/traffic": map[string]any{
+				"get": makeOp(opOpts{
+					summary:  "Get client quota counters and traffic history",
+					tag:      "Clients",
+					scope:    "readonly",
+					params:   []map[string]any{idParam, queryParam("range", "string", "24h (default), 7d or 30d")},
+					respDesc: "UTC series (timestamp in ms, up/down in bytes) through asOf, including the current partial interval. totalUp/totalDown cover the selected range; usedBytes, quotaBytes (0 = unlimited) and lastTrafficResetAt describe the current quota.",
+				}),
+			},
 			"/api/clients/{id}/sub-logs": map[string]any{
 				"get": makeOp(opOpts{
 					summary: "List recent subscription access logs for a client",

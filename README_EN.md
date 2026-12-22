@@ -63,7 +63,7 @@ flowchart LR
 | **Dual Static Binaries** | Pure Go (`CGO_ENABLED=0`) builds: only `mcui-master` (embedded SPA + Admin API + aggregated subscriptions) and `mcui-agent` (stateless executor), with zero glibc dependency. |
 | **Zero-Port Agent** | Agents establish an outbound WebSocket + `Yamux` bidirectional multiplexed tunnel to Master, working naturally behind NAT and firewalls. |
 | **On-Demand Core Slots** | Fresh Agents ship without any third-party core runtime. Administrators can install, verify (SHA-256), and smoke-test cores on demand. |
-| **Global Clients & Subscriptions** | Define a client once and bind it across multiple nodes and cores with unified quotas, expiry dates, and scheduled traffic resets. |
+| **Global Clients & Subscriptions** | Define a client once across nodes and cores with unified quotas, expiry dates, and scheduled resets. Click **Traffic / Quota** to view 24-hour, 7-day or 30-day trends and interval breakdowns. Resetting counters preserves traffic history. |
 | **Observability & Hardening** | Time-series traffic trends, backups & `3x-ui` migration, multi-channel alerts, Telegram Bot commands, 2FA, scoped API tokens, LDAP sync, and dual-stack IP certificates. |
 | **Modern Bilingual UI** | React 19 + Ant Design 6 + TypeScript with instant EN/ZH switching, theme customization, WebSocket live updates, and fast initial load. |
 

@@ -189,9 +189,9 @@ type ManagedCertificate struct {
 // TrafficStat stores hourly aggregated traffic deltas per node or client.
 type TrafficStat struct {
 	ID          uint   `json:"id" gorm:"primaryKey;autoIncrement"`
-	BucketStart int64  `json:"bucketStart" gorm:"uniqueIndex:idx_traffic_stat_bucket,priority:1;index;not null"`
-	EntityType  string `json:"entityType" gorm:"uniqueIndex:idx_traffic_stat_bucket,priority:2;size:16;not null"` // "node" or "client"
-	EntityID    uint   `json:"entityId" gorm:"uniqueIndex:idx_traffic_stat_bucket,priority:3;not null"`
+	BucketStart int64  `json:"bucketStart" gorm:"uniqueIndex:idx_traffic_stat_bucket,priority:1;index;index:idx_traffic_entity_time,priority:3;not null"`
+	EntityType  string `json:"entityType" gorm:"uniqueIndex:idx_traffic_stat_bucket,priority:2;index:idx_traffic_entity_time,priority:1;size:16;not null"` // "node" or "client"
+	EntityID    uint   `json:"entityId" gorm:"uniqueIndex:idx_traffic_stat_bucket,priority:3;index:idx_traffic_entity_time,priority:2;not null"`
 	Up          int64  `json:"up" gorm:"default:0"`
 	Down        int64  `json:"down" gorm:"default:0"`
 }

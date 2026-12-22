@@ -414,6 +414,18 @@ export interface TrafficPoint {
   down: number;
 }
 
+export interface ClientTraffic {
+  range: '24h' | '7d' | '30d';
+  stepMs: number;
+  asOf: number;
+  totalUp: number;
+  totalDown: number;
+  series: TrafficPoint[];
+  usedBytes: number;
+  quotaBytes: number;
+  lastTrafficResetAt: number;
+}
+
 export interface EntityTrafficRank {
   id: number;
   name: string;

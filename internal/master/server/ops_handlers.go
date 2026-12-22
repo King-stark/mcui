@@ -38,6 +38,27 @@ func (s *Server) handleResetClientSubID(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusOK, proto.APIEnvelope[*model.Client]{Success: true, Obj: cl})
 }
 
+func (s *Server) handleClientTraffic(w http.ResponseWriter, r *http.Request, _ *model.User) {
+	w.Header().Set("Cache-Control", "no-store")
+	id, ok := parseUintParam(w, r, "id")
+	if !ok {
+		return
+	}
+	rangeKey := strings.TrimSpace(r.URL.Query().Get("range"))
+	switch rangeKey {
+	case "", "24h", "7d", "30d":
+	default:
+		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: "range must be 24h, 7d or 30d"})
+		return
+	}
+	traffic, err := s.statsSvc.GetClientTraffic(id, rangeKey, time.Now())
+	if err != nil {
+		writeGormErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[*service.ClientTraffic]{Success: true, Obj: traffic})
+}
+
 func (s *Server) handleListClientSubLogs(w http.ResponseWriter, r *http.Request, _ *model.User) {
 	id, ok := parseUintParam(w, r, "id")
 	if !ok {
