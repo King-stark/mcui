@@ -137,7 +137,26 @@ bash /tmp/mcui-install.sh install
 
 > 默认镜像标签为 `v1.3.0`，可在 `.env` 中设置 `MCUI_IMAGE_TAG=latest` 或指定的发布版本（例如 `v1.5.0`）。
 
-1. 确保宿主机已安装 Docker Engine 与 Docker Compose v2，并将 [`compose.yaml`](compose.yaml) 置于部署目录。Compose 默认仅在回环地址 `127.0.0.1:2053` 发布后端 HTTP 端口，供本机 HTTPS 反向代理连接。
+1. 确保宿主机已安装 Docker Engine 与 Docker Compose v2。在部署目录创建 [`compose.yaml`](compose.yaml)（或直接使用仓库根目录同名文件）。Compose 默认仅在回环地址 `127.0.0.1:2053` 发布后端 HTTP 端口，供本机 HTTPS 反向代理连接：
+
+   ```yaml
+   services:
+     master:
+       image: ghcr.io/hurried9326/mcui:${MCUI_IMAGE_TAG:-v1.3.0}
+       pull_policy: if_not_present
+       restart: unless-stopped
+       ports:
+         - "127.0.0.1:${MCUI_PORT:-2053}:2053"
+       environment:
+         MCUI_ADMIN_USER: ${MCUI_ADMIN_USER:-}
+         MCUI_ADMIN_PASS: ${MCUI_ADMIN_PASS:-}
+         MCUI_TRUSTED_PROXIES: ${MCUI_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
+       volumes:
+         - mcui-data:/data
+
+   volumes:
+     mcui-data:
+   ```
 2. 按需在同级目录创建 `.env`：
 
    ```dotenv

@@ -137,7 +137,26 @@ The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built mult
 
 > The default image tag is `v1.3.0`. Set `MCUI_IMAGE_TAG=latest` or pin a specific release (e.g., `v1.5.0`) in `.env`.
 
-1. Ensure Docker Engine and Docker Compose v2 are installed, and place [`compose.yaml`](compose.yaml) in your deployment directory. By default, Compose binds the backend HTTP port only to `127.0.0.1:2053` for a local HTTPS reverse proxy.
+1. Ensure Docker Engine and Docker Compose v2 are installed, and save the following as [`compose.yaml`](compose.yaml) in your deployment directory (or reuse the file from the repository root). By default, Compose binds the backend HTTP port only to `127.0.0.1:2053` for a local HTTPS reverse proxy:
+
+   ```yaml
+   services:
+     master:
+       image: ghcr.io/hurried9326/mcui:${MCUI_IMAGE_TAG:-v1.3.0}
+       pull_policy: if_not_present
+       restart: unless-stopped
+       ports:
+         - "127.0.0.1:${MCUI_PORT:-2053}:2053"
+       environment:
+         MCUI_ADMIN_USER: ${MCUI_ADMIN_USER:-}
+         MCUI_ADMIN_PASS: ${MCUI_ADMIN_PASS:-}
+         MCUI_TRUSTED_PROXIES: ${MCUI_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
+       volumes:
+         - mcui-data:/data
+
+   volumes:
+     mcui-data:
+   ```
 2. Optionally create a `.env` file alongside `compose.yaml`:
 
    ```dotenv
