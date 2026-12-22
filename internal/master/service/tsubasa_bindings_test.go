@@ -94,6 +94,41 @@ func TestTsubasaBindings(t *testing.T) {
 	}
 }
 
+func TestTsubasaInboundVersionGate(t *testing.T) {
+	gdb := openReleaseTestDB(t)
+	for i, version := range []string{"v1.0.0-rc.3", "v301.01", "v310.29"} {
+		node := model.Node{ID: uint(i + 1), Name: version, Enabled: true, Cores: []model.NodeCore{{CoreType: proto.CoreTsubasa, Installed: true, InstalledVersion: version, DesiredVersion: "v310.29"}}}
+		if err := gdb.Create(&node).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := t.Context()
+	svc := service.NewInboundService(gdb, nil)
+	in := service.InboundInput{NodeID: 1, Port: 15300, CoreType: proto.CoreTsubasa, Protocol: proto.ProtocolTsubasa, Settings: json.RawMessage(`{"clientToClient":true}`)}
+	if _, err := svc.CreateInbound(ctx, in); err == nil {
+		t.Fatal("legacy accepted client forwarding")
+	}
+	in.NodeID = 2
+	ib, err := svc.CreateInbound(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Settings = json.RawMessage(`{"connWindow":"16M"}`)
+	if _, err = svc.UpdateInbound(ctx, ib.ID, in); err == nil {
+		t.Fatal("301 accepted 310-only settings")
+	}
+	if _, err = svc.CloneInbound(ctx, ib.ID, service.CloneInboundInput{TargetNodeID: 1, Port: 15300}); err == nil {
+		t.Fatal("incompatible clone accepted")
+	}
+	if _, err = svc.MoveInbound(ctx, ib.ID, service.MoveInboundInput{TargetNodeID: 1, Port: 15300}); err == nil {
+		t.Fatal("incompatible move accepted")
+	}
+	in.NodeID = 3
+	if _, err = svc.CreateInbound(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTsubasaConcurrentAllocation(t *testing.T) {
 	gdb := openReleaseTestDB(t)
 	ib := model.Inbound{NodeID: 1, Tag: "tsubasa", CoreType: proto.CoreTsubasa, Protocol: proto.ProtocolTsubasa, Port: 15300, Settings: `{"tunAddr":"10.9.0.1/30"}`}

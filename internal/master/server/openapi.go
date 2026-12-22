@@ -209,7 +209,7 @@ func buildOpenAPISpec() map[string]any {
 						"protocol":        map[string]any{"type": "string", "description": "Use socks (alias socks5) for authenticated SOCKS5 on xray or sing-box, or tsubasa for the tsubasa core (one UDP inbound per node)."},
 						"settings": map[string]any{
 							"type":        "object",
-							"description": "SOCKS5 uses bound client email/password only, plain TCP, and optional udp (boolean, Xray only, default false). For tsubasa, tunAddr is the server's private IPv4 CIDR; portEnd is inclusive (0 for a single port, 64 ports maximum). maxRate caps streams, e.g. 100M. Example shows tsubasa defaults.",
+							"description": "SOCKS5 uses bound client email/password only, plain TCP, and optional udp (boolean, Xray only, default false). For tsubasa, tunAddr is the server's private IPv4 CIDR; portEnd is inclusive (0 for a single port, 64 ports maximum). maxRate caps streams, e.g. 100M. reorderHold is a duration (40ms). Generation 300+ supports tunAddr6 (ULA CIDR) and clientToClient (boolean). Generation 310+ supports reorderDepth (0..65536), connWindow (e.g. 32M, requires streams) and control (boolean, local Unix socket only). Example shows tsubasa defaults.",
 							"example": map[string]any{
 								"tunAddr": "10.9.0.1/24", "portEnd": 0, "gateway": true, "streams": true,
 								"fec": true, "harq": true, "obfs": true, "maxRate": "",

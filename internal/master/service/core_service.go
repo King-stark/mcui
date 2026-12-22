@@ -572,6 +572,21 @@ func (s *CoreService) InstallOnNode(ctx context.Context, nodeID uint, in Install
 		}
 	}
 
+	if in.CoreType == proto.CoreTsubasa {
+		// A downgrade must not strand an existing inbound, even if it has no active peers.
+		var ib model.Inbound
+		if err := s.db.Select("settings").Where("node_id = ? AND core_type = ?", nodeID, in.CoreType).Find(&ib).Error; err != nil {
+			return proto.CoreStatus{}, err
+		}
+		cfg, err := tsubasa.Parse([]byte(ib.Settings))
+		if err != nil {
+			return proto.CoreStatus{}, err
+		}
+		if err := cfg.ValidateVersion(version); err != nil {
+			return proto.CoreStatus{}, err
+		}
+	}
+
 	archiveURL := strings.TrimSpace(in.ArchiveURL)
 	sha256Hex := strings.TrimSpace(in.SHA256)
 	if archiveURL == "" && s.archiveURLForTest != "" {

@@ -56,5 +56,8 @@ tcp = %t
 udp = false
 `, tsubasa.Quote(password), tsubasa.Quote("main="+server), tsubasa.Quote(settings.ClientCIDR(tunnelIP)),
 		settings.FEC, settings.FEC && settings.HARQ, settings.Obfs, tsubasa.Quote(prefix), settings.Streams)
+	if settings.TunAddr6 != "" {
+		config += "\n[route]\nipv6 = \"tunnel\"\n"
+	}
 	return link.String(), config
 }

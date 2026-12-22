@@ -12,6 +12,20 @@ import (
 	"github.com/hurried9326/mcui/pkg/proto"
 )
 
+func TestRejectUnsupportedSettingsBeforeLaunch(t *testing.T) {
+	d := NewDriver(t.TempDir())
+	if err := os.MkdirAll(d.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d.state, d.version = proto.CoreStopped, "v301.01"
+	ib := testInbound()
+	ib.Settings = []byte(`{"reorderDepth":128}`)
+	_, err := d.ApplyState(t.Context(), proto.DesiredCoreSpec{Inbounds: []proto.InboundSpec{ib}})
+	if err == nil || !strings.Contains(err.Error(), "generation 310") || d.Status().State != proto.CoreError {
+		t.Fatalf("expected version rejection before launch: %v", err)
+	}
+}
+
 func TestRevocationSurvivesRestart(t *testing.T) {
 	ctx := t.Context()
 	d := NewDriver(t.TempDir())

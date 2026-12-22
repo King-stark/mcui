@@ -79,15 +79,35 @@ func (c *serverConfig) args(peersPath string) []string {
 	if s.PortEnd > c.inbound.Port {
 		ports += "-" + strconv.Itoa(s.PortEnd)
 	}
+	tunAddr := s.TunAddr
+	if s.TunAddr6 != "" {
+		tunAddr += "," + s.TunAddr6
+	}
 	args := []string{
 		"-mode", "server", "-transport", "udp", "-listen", net.JoinHostPort(c.inbound.Listen, ports),
-		"-tun-addr", s.TunAddr, "-peers", peersPath,
+		"-tun-addr", tunAddr, "-peers", peersPath,
 		"-gateway=" + strconv.FormatBool(s.Gateway), "-streams=" + strconv.FormatBool(s.Streams),
 		"-fec=" + strconv.FormatBool(s.FEC), "-harq=" + strconv.FormatBool(s.HARQ && s.FEC),
 		"-obfs=" + strconv.FormatBool(s.Obfs),
 	}
 	if s.MaxRate != "" {
 		args = append(args, "-max-rate", s.MaxRate)
+	}
+	if s.ReorderHold != "" {
+		args = append(args, "-reorder-hold", s.ReorderHold)
+	}
+	if s.ClientToClient {
+		args = append(args, "-client-to-client=true")
+	}
+	if s.ReorderDepth != 0 {
+		args = append(args, "-reorder-depth", strconv.Itoa(s.ReorderDepth))
+	}
+	if s.ConnWindow != "" {
+		args = append(args, "-conn-window", s.ConnWindow)
+	}
+	if s.Control {
+		// Never allow a supplied path or TCP address for the unauthenticated API.
+		args = append(args, "-control", "unix:control.sock")
 	}
 	return args
 }
@@ -96,7 +116,11 @@ func (c *serverConfig) peers() []byte {
 	var out strings.Builder
 	for i, user := range c.inbound.Users {
 		// Upstream splits keys on dots, so never use email addresses as TOML section names.
-		fmt.Fprintf(&out, "[peer%d]\npassword = %s\nips = [%s]\n\n", i+1, tsubasa.Quote(user.Password), tsubasa.Quote(user.TunnelIP))
+		ips := tsubasa.Quote(user.TunnelIP)
+		if ip6 := c.settings.ClientIPv6(user.TunnelIP); ip6 != "" {
+			ips += ", " + tsubasa.Quote(ip6)
+		}
+		fmt.Fprintf(&out, "[peer%d]\npassword = %s\nips = [%s]\n\n", i+1, tsubasa.Quote(user.Password), ips)
 	}
 	return []byte(out.String())
 }
@@ -108,7 +132,9 @@ func (c *serverConfig) permits(old *serverConfig) bool {
 		return false
 	}
 	a, b := c.settings, old.settings
-	if a.TunAddr != b.TunAddr || a.PortEnd != b.PortEnd || (!a.Gateway && b.Gateway) || (!a.Streams && b.Streams) {
+	if a.TunAddr != b.TunAddr || a.TunAddr6 != b.TunAddr6 || a.PortEnd != b.PortEnd ||
+		(!a.Gateway && b.Gateway) || (!a.Streams && b.Streams) ||
+		(!a.ClientToClient && b.ClientToClient) || (!a.Control && b.Control) {
 		return false
 	}
 	for _, user := range old.inbound.Users {

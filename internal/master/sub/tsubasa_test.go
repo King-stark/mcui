@@ -40,6 +40,14 @@ func TestTsubasaShare(t *testing.T) {
 	}
 }
 
+func TestTsubasaDualStackProfile(t *testing.T) {
+	ib := model.Inbound{Port: 15300, Settings: `{"tunAddr6":"fd09::1/64"}`}
+	_, config := buildTsubasaShare(ib, "secret", "10.9.0.7", "node.example", "node")
+	if !strings.Contains(config, `tun-addr = "10.9.0.7/24,fd09::7/64"`) || !strings.Contains(config, "[route]\nipv6 = \"tunnel\"") {
+		t.Fatal(config)
+	}
+}
+
 func TestTsubasaMixedSubscription(t *testing.T) {
 	gdb, err := db.Open(filepath.Join(t.TempDir(), "sub.db"))
 	if err != nil {

@@ -115,6 +115,9 @@ func (d *Driver) ApplyState(ctx context.Context, spec proto.DesiredCoreSpec) (pr
 		return proto.ApplyStateResponse{Applied: true, ConfigHash: d.hash}, nil
 	}
 	cfg, err := render(spec.Inbounds[0])
+	if err == nil {
+		err = cfg.settings.ValidateVersion(d.version)
+	}
 	if err != nil {
 		// We cannot prove that a rejected candidate still grants the old access.
 		return result, d.failLocked(errors.Join(err, d.revokeLocked()))

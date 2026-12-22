@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -18,14 +19,20 @@ import (
 const MaxClients = 64
 
 type Settings struct {
-	TunAddr string `json:"tunAddr"`
-	PortEnd int    `json:"portEnd"`
-	Gateway bool   `json:"gateway"`
-	Streams bool   `json:"streams"`
-	FEC     bool   `json:"fec"`
-	HARQ    bool   `json:"harq"`
-	Obfs    bool   `json:"obfs"`
-	MaxRate string `json:"maxRate"`
+	TunAddr        string `json:"tunAddr"`
+	PortEnd        int    `json:"portEnd"`
+	Gateway        bool   `json:"gateway"`
+	Streams        bool   `json:"streams"`
+	FEC            bool   `json:"fec"`
+	HARQ           bool   `json:"harq"`
+	Obfs           bool   `json:"obfs"`
+	MaxRate        string `json:"maxRate"`
+	ReorderHold    string `json:"reorderHold,omitempty"`
+	TunAddr6       string `json:"tunAddr6,omitempty"`
+	ClientToClient bool   `json:"clientToClient,omitempty"`
+	ReorderDepth   int    `json:"reorderDepth,omitempty"`
+	ConnWindow     string `json:"connWindow,omitempty"`
+	Control        bool   `json:"control,omitempty"`
 }
 
 func Parse(raw []byte) (Settings, error) {
@@ -52,6 +59,41 @@ func Parse(raw []byte) (Settings, error) {
 	if s.PortEnd < 0 || s.PortEnd > 65535 {
 		return Settings{}, errors.New("tsubasa portEnd must be 0..65535")
 	}
+	s.TunAddr6 = strings.TrimSpace(s.TunAddr6)
+	if s.TunAddr6 != "" {
+		p6, err := netip.ParsePrefix(s.TunAddr6)
+		if err != nil || !p6.Addr().Is6() || p6.Addr().Is4In6() || !p6.Addr().IsPrivate() || p6.Bits() < 64 || p6.Bits() > 120 || p6.Addr() == p6.Masked().Addr() {
+			return Settings{}, errors.New("Tsubasa tunAddr6 must be a unique-local IPv6 host with a /64 to /120 prefix, e.g. fd09::1/64")
+		}
+	}
+	s.ReorderHold = strings.TrimSpace(s.ReorderHold)
+	if s.ReorderHold != "" {
+		hold, err := time.ParseDuration(s.ReorderHold)
+		if err != nil || hold < 0 {
+			return Settings{}, errors.New("Tsubasa reorderHold must be a non-negative duration, e.g. 40ms")
+		}
+		if hold == 0 {
+			s.ReorderHold = ""
+		}
+	}
+	if s.ReorderDepth < 0 || s.ReorderDepth > 65536 {
+		return Settings{}, errors.New("Tsubasa reorderDepth must be 0..65536")
+	}
+	s.ConnWindow = strings.TrimSpace(s.ConnWindow)
+	if s.ConnWindow == "0" {
+		s.ConnWindow = ""
+	}
+	if s.ConnWindow != "" {
+		if !s.Streams {
+			return Settings{}, errors.New("Tsubasa connWindow requires streams")
+		}
+		n := len(s.ConnWindow) - 1
+		scale := map[byte]uint64{'K': 1 << 10, 'k': 1 << 10, 'M': 1 << 20, 'm': 1 << 20, 'G': 1 << 30, 'g': 1 << 30}[s.ConnWindow[n]]
+		value, err := strconv.ParseUint(s.ConnWindow[:n], 10, 64)
+		if err != nil || scale == 0 || value > (1<<40)/scale || value*scale < 256<<10 {
+			return Settings{}, errors.New("Tsubasa connWindow must be a whole number with K, M or G, from 256K to 1024G")
+		}
+	}
 	s.MaxRate = strings.TrimSpace(s.MaxRate)
 	switch s.MaxRate {
 	case "", "none", "0":
@@ -68,6 +110,19 @@ func Parse(raw []byte) (Settings, error) {
 		}
 	}
 	return s, nil
+}
+
+// ValidateVersion uses the installed binary, never the desired or latest release.
+// Unknown versions can use only the legacy settings.
+func (s Settings) ValidateVersion(tag string) error {
+	generation := Generation(tag)
+	if generation < 300 && (s.TunAddr6 != "" || s.ClientToClient) {
+		return fmt.Errorf("Tsubasa tunAddr6 and clientToClient require generation 300 or later (target %q)", tag)
+	}
+	if generation < 310 && (s.ReorderDepth != 0 || s.ConnWindow != "" || s.Control) {
+		return fmt.Errorf("Tsubasa reorderDepth, connWindow and control require generation 310 or later (target %q)", tag)
+	}
+	return nil
 }
 
 func (s Settings) ValidatePort(port int) error {
@@ -98,9 +153,34 @@ func (s Settings) ClientIPs() []string {
 	return ips
 }
 
+// ClientIPv6 pairs the two address pools by lease position, not by the order
+// of active users. Disabling another peer cannot change this address.
+func (s Settings) ClientIPv6(ip string) string {
+	if s.TunAddr6 == "" {
+		return ""
+	}
+	p := netip.MustParsePrefix(s.TunAddr6)
+	addr := p.Masked().Addr()
+	for _, v4 := range s.ClientIPs() {
+		addr = addr.Next()
+		if addr == p.Addr() {
+			addr = addr.Next()
+		}
+		if v4 == ip {
+			return addr.String()
+		}
+	}
+	return ""
+}
+
 func (s Settings) ClientCIDR(ip string) string {
 	_, mask, _ := strings.Cut(s.TunAddr, "/")
-	return ip + "/" + mask
+	cidr := ip + "/" + mask
+	if v6 := s.ClientIPv6(ip); v6 != "" {
+		_, mask6, _ := strings.Cut(s.TunAddr6, "/")
+		cidr += "," + v6 + "/" + mask6
+	}
+	return cidr
 }
 
 func ValidatePassword(pw string) error {

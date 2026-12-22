@@ -383,7 +383,19 @@ func (s *InboundService) writeAndSync(ctx context.Context, id uint, change func(
 			return err
 		}
 		if ib.CoreType == proto.CoreTsubasa {
-			return ensureTsubasaBindings(tx, ib.ID, ib.Settings)
+			// Check the final target inside the write transaction for create, edit, clone and move.
+			var core model.NodeCore
+			if err := tx.Select("installed_version").Where("node_id = ? AND core_type = ? AND installed = ?", ib.NodeID, ib.CoreType, true).Find(&core).Error; err != nil {
+				return err
+			}
+			cfg, err := tsubasa.Parse([]byte(ib.Settings))
+			if err != nil {
+				return err
+			}
+			if err := cfg.ValidateVersion(core.InstalledVersion); err != nil {
+				return err
+			}
+			return ensureTsubasaBindings(tx, ib.ID, cfg)
 		}
 		if ib.Protocol == proto.ProtocolSOCKS {
 			if err := validateSOCKSBindings(tx, "inbound_id", ib.ID); err != nil {

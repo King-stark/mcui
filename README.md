@@ -73,7 +73,7 @@ flowchart LR
 | **Xray-core** | `VLESS`（`REALITY`、可选 `VLESS Encryption`、`Fallbacks`）、`Trojan`（含 `Fallbacks`）、`VMess`、`Shadowsocks`（含 `SS 2022`）、`SOCKS5`；传输层 `TCP` / `WS` / `gRPC` / `XHTTP` / `HTTPUpgrade` | 可视化支持 `Sniffing`、`Sockopt` 与 **REALITY Watch** 目标巡检及自动切备。 |
 | **sing-box** (`>= 1.12.0`) | `Hysteria 2`（含 Salamander 混淆与端口跳跃说明）、`TUIC v5`、`AnyTLS`、`VLESS`（`REALITY` / Vision）、`Shadowsocks 2022`（可选 `ShadowTLS v3`）、`Trojan`、`VMess`、`NaiveProxy`、`SOCKS5` | 默认使用 `hurried9326/singbox_v2ray_api` 发布包，也可选官方源；官方版通过连接快照粗略统计入站流量，无法按用户执行流量配额。支持节点自动生成自签证书用于快速测试。 |
 | **Mieru (`mita`)** | `TCP` / `UDP` 与端口范围 | 内置 `IPLC / 专线性能`、`普通公网`、`强化伪装` 与 `高级自定义` 预设；存在实例级共享与流量统计限制，详见技术文档。 |
-| **Tsubasa (`tsubasa-tun`)** | UDP 多用户隧道（支持端口范围、FEC、Streams） | 支持 `v1.0.0-rc.3` 起候选版与正式版，节点需支持 TUN；每节点一个服务端、最多 64 个客户端，首次连接下载 `yamabiko.toml`；不统计用户流量，更新用户需重启该内核。 |
+| **Tsubasa (`tsubasa-tun`)** | UDP 多用户隧道（端口范围、FEC、Streams、可选双栈） | 入站表单按已安装版本切换：rc.3 提供基础配置，300/301 增加 IPv6 和客户端互访，310 再增加乱序深度、连接窗口及本地控制接口。310 与旧版不互通，须同步升级客户端。节点需支持 TUN，每节点一个服务端、最多 64 个客户端；首次连接下载 `yamabiko.toml`。不统计用户流量，更新用户会重启该内核。 |
 
 > [!WARNING]
 > **[SOCKS5 认证入站](docs/technical-reference.md#socks5-认证入站)**（Xray / sing-box）协议本身不加密，请仅在可信网络或加密隧道中使用。

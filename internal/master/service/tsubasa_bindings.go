@@ -19,7 +19,11 @@ func ensureClientTunnels(tx *gorm.DB, cl *model.Client) error {
 		return err
 	}
 	for _, ib := range inbounds {
-		if err := ensureTsubasaBindings(tx, ib.ID, ib.Settings); err != nil {
+		cfg, err := tsubasa.Parse([]byte(ib.Settings))
+		if err != nil {
+			return err
+		}
+		if err := ensureTsubasaBindings(tx, ib.ID, cfg); err != nil {
 			return err
 		}
 	}
@@ -37,11 +41,7 @@ func ensureClientTunnels(tx *gorm.DB, cl *model.Client) error {
 	return nil
 }
 
-func ensureTsubasaBindings(tx *gorm.DB, id uint, raw string) error {
-	cfg, err := tsubasa.Parse([]byte(raw))
-	if err != nil {
-		return err
-	}
+func ensureTsubasaBindings(tx *gorm.DB, id uint, cfg tsubasa.Settings) error {
 	pool := cfg.ClientIPs()
 	var peers []struct {
 		ClientID uint

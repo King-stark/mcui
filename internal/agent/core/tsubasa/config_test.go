@@ -65,6 +65,41 @@ ips = ["10.9.0.3"]
 	}
 }
 
+func TestGenerationArgsAndRollback(t *testing.T) {
+	ib := testInbound()
+	legacy, err := render(ib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(legacy.args("peers"), " ")
+	for _, flag := range []string{"-control", "-conn-window", "-reorder-depth", "-client-to-client", "-reorder-hold"} {
+		if strings.Contains(args, flag) {
+			t.Fatalf("default args include %s", flag)
+		}
+	}
+	ib.Settings = []byte(`{"tunAddr6":"fd09::1/64","clientToClient":true,"reorderHold":"25ms","reorderDepth":128,"connWindow":"8M","control":true}`)
+	cfg, err := render(ib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args = strings.Join(cfg.args("peers"), " ")
+	for _, flag := range []string{"-tun-addr 10.9.0.1/24,fd09::1/64", "-control unix:control.sock", "-conn-window 8M", "-reorder-depth 128", "-client-to-client=true", "-reorder-hold 25ms"} {
+		if !strings.Contains(args, flag) {
+			t.Fatalf("missing %s in %s", flag, args)
+		}
+	}
+	if !strings.Contains(string(cfg.peers()), `ips = ["10.9.0.3", "fd09::3"]`) {
+		t.Fatal(string(cfg.peers()))
+	}
+	for _, raw := range []string{`{"tunAddr6":"fd09::1/64"}`, `{"clientToClient":true}`, `{"control":true}`} {
+		ib.Settings = []byte(raw)
+		old, err := render(ib)
+		if err != nil || legacy.permits(old) {
+			t.Errorf("unsafe rollback for %s: %v", raw, err)
+		}
+	}
+}
+
 func TestPeerValidationAndRollback(t *testing.T) {
 	old, err := render(testInbound())
 	if err != nil {

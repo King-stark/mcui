@@ -67,7 +67,7 @@ import {
 import { tr, useI18n } from './i18n';
 import InboundHostRulesDrawer from './InboundHostRulesDrawer';
 import InboundRealityWatchModal from './InboundRealityWatchModal';
-import TsubasaFields, { tsubasaSettings } from './TsubasaFields';
+import TsubasaFields, { tsubasaGeneration, tsubasaSettings } from './TsubasaFields';
 
 function showInboundSyncResult(result: ConfigSyncResult, savedMessage: string, pendingMessage: string) {
   if (result.syncStatus === 'pending') {
@@ -278,9 +278,10 @@ function mieruTrafficPresetForInbound(inbound: InboundItem): MieruProfile {
 function buildStructuredPayloads(
   v: Partial<InboundFormValues>,
   coreMeta: CoreDescriptor,
+  generation: number,
 ): { settings: Record<string, unknown>; streamSettings: Record<string, unknown> } {
   if (v.protocol === 'tsubasa') {
-    return { settings: tsubasaSettings(v.tsubasa), streamSettings: { network: 'udp', security: 'none' } };
+    return { settings: tsubasaSettings(v.tsubasa, generation), streamSettings: { network: 'udp', security: 'none' } };
   }
   const settings: Record<string, unknown> = {};
   if (v.protocol === 'vless') {
@@ -677,6 +678,8 @@ export default function InboundsPage() {
 
   const activeCoreType: CoreType =
     watchedCoreType || availableCoresForNode[0]?.coreType || editing?.coreType || 'xray';
+  const currentCoreSlot = availableCoresForNode.find((c) => c.coreType === activeCoreType);
+  const tsubasaGen = tsubasaGeneration(currentCoreSlot?.installedVersion);
   const coreMeta = useMemo(() => getCoreDescriptor(activeCoreType), [activeCoreType]);
   const supportsStructured = coreMeta.features.structuredProtocols.includes(protocol);
   const protocolMeta = coreMeta.protocols.find((p) => p.value === protocol);
@@ -952,7 +955,7 @@ export default function InboundsPage() {
       syncMieruDefaultsFromNode(Number(form.getFieldValue('nodeId') || 0));
     }
     if (!coreMeta.features.structuredProtocols.includes(nextProto)) {
-      const { settings, streamSettings } = buildStructuredPayloads(form.getFieldsValue(), coreMeta);
+      const { settings, streamSettings } = buildStructuredPayloads(form.getFieldsValue(), coreMeta, tsubasaGen);
       form.setFieldsValue({
         rawSettingsJson: form.getFieldValue('rawSettingsJson') || JSON.stringify(settings, null, 2),
         rawStreamSettingsJson:
@@ -992,7 +995,7 @@ export default function InboundsPage() {
   const handleConfigModeChange = (nextMode: 'form' | 'json') => {
     if (nextMode === effectiveMode) return;
     if (nextMode === 'json') {
-      const { settings, streamSettings } = buildStructuredPayloads(form.getFieldsValue(), coreMeta);
+      const { settings, streamSettings } = buildStructuredPayloads(form.getFieldsValue(), coreMeta, tsubasaGen);
       form.setFieldsValue({
         rawSettingsJson: JSON.stringify(settings, null, 2),
         rawStreamSettingsJson: JSON.stringify(streamSettings, null, 2),
@@ -1034,7 +1037,7 @@ export default function InboundsPage() {
           throw new Error(tx('Settings 或 StreamSettings JSON 格式无效', 'Invalid Settings or StreamSettings JSON'));
         }
       } else {
-        const built = buildStructuredPayloads(v, meta);
+        const built = buildStructuredPayloads(v, meta, tsubasaGen);
         settings = built.settings;
         streamSettings = built.streamSettings;
       }
@@ -1358,7 +1361,6 @@ export default function InboundsPage() {
     }
   };
 
-  const currentCoreSlot = availableCoresForNode.find((c) => c.coreType === activeCoreType);
   const duplicateTsubasa = activeCoreType === 'tsubasa' && hasTsubasaInbound(watchedNodeId, editing?.id);
 
   return (
@@ -1985,7 +1987,7 @@ export default function InboundsPage() {
           ) : (
             <Space orientation="vertical" size={12} style={{ width: '100%' }}>
               {protocol === 'tsubasa' ? (
-                <TsubasaFields />
+                <TsubasaFields generation={tsubasaGen} />
               ) : protocol === 'mieru' ? (
                 <>
                   <Form.Item

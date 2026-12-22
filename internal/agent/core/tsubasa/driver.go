@@ -71,7 +71,7 @@ func (d *Driver) Status() proto.CoreStatus {
 }
 
 func (d *Driver) CollectTraffic(context.Context) (map[string]proto.TrafficCounter, map[string]proto.TrafficCounter, error) {
-	// tsubasa-tun exposes metrics only on the client.
+	// Local control counters are not integrated with MCUI traffic accounting.
 	return nil, nil, nil
 }
 
@@ -196,14 +196,30 @@ func (d *Driver) launchLocked(ctx context.Context, cfg *serverConfig) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	// Upstream reads the file once, before creating the TUN. Keep only the
-	// validated LKG on disk after startup, not a second copy of all passwords.
+	if err := cfg.settings.ValidateVersion(d.version); err != nil {
+		return err
+	}
 	peers, err := writeSecret(d.dir, cfg.peers())
 	if err != nil {
 		return err
 	}
 	defer os.Remove(peers)
+	// With local control enabled, reload must still be able to read the
+	// validated peers after startup. Pass an open, read-only descriptor
+	// rather than leaving another copy of the passwords on disk.
+	var peerFile *os.File
+	if cfg.settings.Control {
+		peerFile, err = os.Open(peers)
+		if err != nil {
+			return err
+		}
+		defer peerFile.Close()
+		peers = "/proc/self/fd/3"
+	}
 	cmd := exec.Command(d.bin(), cfg.args(peers)...)
+	if peerFile != nil {
+		cmd.ExtraFiles = []*os.File{peerFile}
+	}
 	cmd.Dir, cmd.Env = d.dir, serverEnv()
 	output := &serverLog{logs: d.logs, ready: make(chan struct{}, 1)}
 	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = output, output, time.Second

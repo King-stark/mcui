@@ -227,10 +227,23 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
    ```
 
    `portEnd` 默认为 `0`（单端口）；示例监听 `15300–15307`，最多连续 64 个 UDP 端口。`tunAddr` 是服务端主机地址，整个子网必须属于 RFC 1918。`streams` 允许 Yamabiko 使用 TCP 流；`maxRate` 是所有客户端下载流共享的线路速率（如 `100M`、`1.5G`），不是每用户限速，也不限制按包转发的流量。`harq` 仅在 `fec` 开启时生效。
+   **版本切换**：新增或编辑时，表单跟随目标节点的 `installedVersion`，而不是计划安装的版本。切换节点后，表单不提交目标版本不支持的选项；版本未知时只显示基础项。手写 JSON、克隆、迁移及内核降级会校验目标版本，不兼容时需先清除对应选项。
+
+   | 可用版本 | 附加字段 | 含义与默认值 |
+   | --- | --- | --- |
+   | rc.3 及后续版本 | `reorderHold` | 等待缺失数据包的时长，如 `25ms`；留空或 `0` 使用内核默认值 `40ms`。 |
+   | 300、301、310 及后续版本 | `tunAddr6` | 可选的 IPv6 ULA 主机地址，如 `fd09::1/64`（前缀 `/64` 至 `/120`）。保留 `tunAddr` 的 IPv4 配置，不要将两个地址写在同一字段。启用网关时节点还需具备 IPv6 转发和 NAT 能力。 |
+   | 300 起 | `clientToClient` | 默认 `false`，开启后允许同一入站的客户端互访。rc.3 没有此开关，勿依赖旧版网关隔离客户端。 |
+   | 310 起 | `reorderDepth` | 乱序缓冲包数 `0–65536`，`0` 使用内核默认值 `256`。 |
+   | 310 起 | `connWindow` | 仅 `streams` 开启时可用；每客户端共享接收窗口，整数加 `K`、`M` 或 `G`，范围 `256K–1024G`，留空使用 `32M`。这是容量而非速率。 |
+   | 310 起 | `control` | 布尔值，默认关闭。开启仅在 Agent 数据目录 `cores/tsubasa/control.sock` 提供本地控制 API，不监听 TCP，不接受自定义路径。接口没有独立认证，请限制目录访问。 |
+
 4. **绑定用户**：同一入站必须使用不同密码。Master 将独立 IPv4 保存在 `ClientInbound.tunnel_ip`，客户端 API 的 `tunnelIps` 按入站 ID 返回。地址池排除网络地址、广播地址和服务端地址，最多绑定 64 人；禁用、到期不释放地址，解绑或删除才释放。修改网段会重新分配不再有效的地址，容量不足则拒绝保存。克隆并复制客户端时保留地址。
 5. **客户端连接**：在「客户端 → 分享」下载 `yamabiko.toml`，用 [Yamabiko](https://github.com/AFK-in-RL/yamabiko) 导入或运行 `yamabiko -config yamabiko.toml`。订阅页也可复制完整 TOML。`tsubasa://` 和 Base64 订阅只描述节点，不能指定每个节点的 `tun-addr`、FEC 等本地设置；切换网段或绑定后应重新下载。端口范围导出起始端口，可由 Host 规则覆盖。Clash 与 sing-box 导出跳过 Tsubasa。
 
-没有活跃用户时内核停止，旧配置不可恢复。活跃用户或配置变化会重启这个实例并短暂断开连接；配置未变化则不重启。服务端没有用户及入站统计 API，MCUI 不对 Tsubasa 流量计费；账号到期、禁用或其他内核计量已达全局配额仍会撤销访问。
+启用 `tunAddr6` 后，按固定 IPv4 租约在地址池中的位置分配 IPv6，排除网段首地址和服务端地址；其他用户上下线不会改变该分配。Agent 将两个地址同时写入 `peers`，Yamabiko TOML 包含双栈 `tun-addr` 和 `[route]` 下的 `ipv6 = "tunnel"`。更改地址配置后需重新下载 TOML 并使用支持双栈且协议匹配的客户端。
+
+没有活跃用户时内核停止，旧配置不可恢复。活跃用户或配置变化会重启这个实例并短暂断开连接；配置未变化则不重启。310 的可选本地控制接口可查询 `/v1/users` 和 `/v1/flows`；`POST /v1/reload` 只会重读当前进程持有的已验证客户端快照，不会从面板获取新配置。MCUI 不对 Tsubasa 流量计费；账号到期、禁用或其他内核计量已达全局配额仍会撤销访问。
 
 ---
 
@@ -483,7 +496,7 @@ docker build --build-arg GO_VERSION=1.26.11 --build-arg AGENT_VERSION=vX.Y.Z -t 
    MCUI_TEST_MITA_BINARY=/path/to/mita MCUI_TEST_MIERU_BINARY=/path/to/mieru go test ./internal/agent/core/mita -run TestApplyStateWithRealMita -v
    ```
 
-4. **真实 Tsubasa 驱动测试**（Linux root，TUN 可用）：准备 `v1.0.0-rc.3` 对应架构的官方归档，设置 `MCUI_TEST_TSUBASA_ARCHIVE` 为绝对路径、`MCUI_TEST_TSUBASA_SHA256` 为发布页的 64 位十六进制校验值。使用独立网络命名空间，不开启网关，验证安装、双端口监听、LKG 恢复及用户撤回：
+4. **真实 Tsubasa 驱动测试**（Linux root，TUN 可用）：准备对应架构的官方归档，导出 `MCUI_TEST_TSUBASA_VERSION` 为完整标签（默认 `v1.0.0-rc.3`，也可用 `v300.04`、`v310.29`），`MCUI_TEST_TSUBASA_ARCHIVE` 为绝对路径、`MCUI_TEST_TSUBASA_SHA256` 为发布页的 64 位十六进制校验值。使用独立网络命名空间，不开启网关，验证安装、双端口监听、LKG 恢复及用户撤回。300 起测试双栈和互访配置；310 起另测乱序深度、连接窗口和本地控制接口重载：
 
    ```bash
    go test -c -o /tmp/mcui-tsubasa.test ./internal/agent/core/tsubasa
