@@ -15,3 +15,4 @@ frontend/dist/
 
 release/
 .pnpm-store/
+/references/
