@@ -1027,7 +1027,7 @@ func (s *Server) handleUpdateNodeAgent(w http.ResponseWriter, r *http.Request, u
 	if !ok {
 		return
 	}
-	node, err := s.agentUpdateSvc.TriggerNodeUpdate(r.Context(), id)
+	node, err := s.agentUpdateSvc.TriggerNodeUpdate(r.Context(), id, r.URL.Query().Get("targetVersion"))
 	if err != nil {
 		s.auditSvc.Record(user.Username, s.clientIP(r), "node.agent_update", fmt.Sprintf("node#%d", id), err.Error(), false)
 		status := http.StatusBadRequest

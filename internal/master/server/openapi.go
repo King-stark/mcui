@@ -413,7 +413,11 @@ func buildOpenAPISpec() map[string]any {
 				}),
 			},
 			"/api/nodes/{id}/agent/update": map[string]any{
-				"post": makeOp(opOpts{summary: "Trigger remote Agent self-update over tunnel", tag: "Nodes", scope: "admin", successCode: "202", params: []map[string]any{idParam}}),
+				"post": makeOp(opOpts{
+					summary: "Trigger remote Agent self-update over tunnel", tag: "Nodes", scope: "admin", successCode: "202",
+					params:      []map[string]any{idParam, queryParam("targetVersion", "string", "Confirmed release tag. Reject if latest has changed; omit to accept latest.")},
+					extraStatus: map[string]any{"400": map[string]any{"description": "Changed release or update preparation failed"}},
+				}),
 			},
 			"/api/nodes/{id}/probe-outbounds": map[string]any{
 				"post": makeOp(opOpts{summary: "Probe node Xray or sing-box outbound connectivity & latency", tag: "Routing", scope: "admin", hasBody: true, params: []map[string]any{idParam}}),

@@ -76,12 +76,9 @@ func (s *AgentUpdateService) TriggerBatchUpdate(ctx context.Context, ids []uint,
 		}
 		seen[id] = true
 	}
-	rel, err := s.GetLatestRelease(ctx, s.CheckDevEnabled(), true)
+	rel, err := s.confirmedRelease(ctx, target)
 	if err != nil {
 		return nil, err
-	}
-	if rel.Version != target {
-		return nil, fmt.Errorf("最新版本已变更为 %s，请刷新后重新确认", rel.Version)
 	}
 	var nodes []model.Node
 	if err := s.db.WithContext(ctx).Where("id IN ?", ids).Find(&nodes).Error; err != nil {

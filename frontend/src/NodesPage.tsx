@@ -340,12 +340,18 @@ export default function NodesPage() {
   });
 
   const updateAgentMutation = useMutation({
-    mutationFn: (id: number) => apiRequest<NodeItem>(`/api/nodes/${id}/agent/update`, { method: 'POST' }),
+    mutationFn: ({ id, latestAgentVersion }: NodeItem) => {
+      if (!latestAgentVersion) throw new Error(tx('请刷新版本后再试', 'Refresh the version and try again'));
+      return apiRequest<NodeItem>(`/api/nodes/${id}/agent/update?targetVersion=${encodeURIComponent(latestAgentVersion)}`, { method: 'POST' });
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['nodes'] });
       message.success(tx('Agent 更新指令已下发，节点将在数秒内自动重启并重连', 'Agent update sent; node will restart and reconnect in a few seconds'));
     },
-    onError: (e: Error) => message.error(e.message),
+    onError: (e: Error) => {
+      qc.invalidateQueries({ queryKey: ['nodes'] });
+      message.error(e.message);
+    },
   });
 
   const openCommandsModal = (node: NodeItem, opts?: { editService?: boolean }) => {
@@ -550,9 +556,10 @@ export default function NodesPage() {
                     {n.agentUpdateAvailable && n.online && (
                       n.agentCanSelfUpdate ? (
                         <Popconfirm
+                          key={n.latestAgentVersion}
                           title={tx(`更新 Agent 至 ${n.latestAgentVersion}？`, `Update Agent to ${n.latestAgentVersion}?`)}
                           description={tx('更新期间 Agent 将短暂重启约 3 秒', 'Agent will restart briefly (~3s) during update')}
-                          onConfirm={() => updateAgentMutation.mutate(n.id)}
+                          onConfirm={() => updateAgentMutation.mutate(n)}
                           disabled={n.agentUpdateState === 'updating' || updateAgentMutation.isPending}
                         >
                           <Button
@@ -1075,9 +1082,10 @@ export default function NodesPage() {
                       {activeNode.online && (
                         activeNode.agentCanSelfUpdate ? (
                           <Popconfirm
+                            key={activeNode.latestAgentVersion}
                             title={tx(`确认将 Agent 更新至 ${activeNode.latestAgentVersion}？`, `Update Agent to ${activeNode.latestAgentVersion}?`)}
                             description={tx('Agent 下载校验完成后将自动重启，期间代理服务可能短暂中断数秒', 'Agent will restart automatically after verifying the download; proxy service may pause for a few seconds')}
-                            onConfirm={() => updateAgentMutation.mutate(activeNode.id)}
+                            onConfirm={() => updateAgentMutation.mutate(activeNode)}
                           >
                             <Button
                               size="small"

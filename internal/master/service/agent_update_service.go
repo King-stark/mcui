@@ -570,7 +570,18 @@ func (s *AgentUpdateService) EnrichNodes(nodes []model.Node) {
 	}
 }
 
-func (s *AgentUpdateService) TriggerNodeUpdate(ctx context.Context, nodeID uint) (*model.Node, error) {
+func (s *AgentUpdateService) confirmedRelease(ctx context.Context, target string) (*AgentReleaseInfo, error) {
+	rel, err := s.GetLatestRelease(ctx, s.CheckDevEnabled(), true)
+	if err != nil {
+		return nil, err
+	}
+	if target != "" && rel.Version != target {
+		return nil, fmt.Errorf("最新版本已变更为 %s，请刷新后重新确认", rel.Version)
+	}
+	return rel, nil
+}
+
+func (s *AgentUpdateService) TriggerNodeUpdate(ctx context.Context, nodeID uint, target string) (*model.Node, error) {
 	var node model.Node
 	if err := s.db.Preload("Cores").First(&node, nodeID).Error; err != nil {
 		return nil, err
@@ -578,7 +589,7 @@ func (s *AgentUpdateService) TriggerNodeUpdate(ctx context.Context, nodeID uint)
 	if err := s.checkUpdateNode(&node); err != nil {
 		return nil, err
 	}
-	rel, err := s.GetLatestRelease(ctx, s.CheckDevEnabled(), true)
+	rel, err := s.confirmedRelease(ctx, target)
 	if err != nil {
 		return nil, err
 	}

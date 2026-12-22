@@ -100,16 +100,24 @@ func TestAgentBatchUpdate(t *testing.T) {
 	if _, err := svc.TriggerBatchUpdate(t.Context(), ids, "v1.9.0"); err == nil {
 		t.Fatal("did not reject changed target")
 	}
+	singleCtx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	if _, err := svc.TriggerNodeUpdate(singleCtx, 1, "v1.9.0"); err == nil {
+		t.Fatal("single update accepted a different release")
+	}
+	if amd.Load() != 0 || len(mock.calls) != 0 || svc.nodeStates[1].State != "" {
+		t.Fatal("changed release reserved or dispatched a single update")
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	batch, err := svc.TriggerBatchUpdate(ctx, ids, target)
 	cancel() // closing the page must not cancel background dispatch
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(batch.Accepted) != 7 || len(batch.Skipped) != 6 || releases.Load() != 2 {
+	if len(batch.Accepted) != 7 || len(batch.Skipped) != 6 || releases.Load() != 3 {
 		t.Fatalf("unexpected batch: %+v, release checks %d", batch, releases.Load())
 	}
-	if _, err := svc.TriggerNodeUpdate(t.Context(), 1); err == nil {
+	if _, err := svc.TriggerNodeUpdate(t.Context(), 1, ""); err == nil {
 		t.Fatal("duplicate update admitted")
 	}
 	seen := make(map[uint]bool)

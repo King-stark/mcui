@@ -443,6 +443,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 #### `mcui-agent` 关键参数与远程一键更新
 
 - `-version`：打印 Agent 构建版本并退出（同时用于一键自更新前的冒烟预检）。
+- **单节点版本确认**：面板在 `POST /api/nodes/{id}/agent/update?targetVersion=vX.Y.Z` 中携带确认的版本。若刷新发布源后版本已变化，Master 返回 400，不创建任务或下载文件；请刷新后重新确认。旧版 API 调用不传 `targetVersion` 时仍更新到最新版本。
 - **远程一键更新流程**：
   1. Master 定期查询 GitHub Release（`hurried9326/mcui`），并在「系统设置」提供 **「Agent 更新是否检测开发版」** 开关（开启后包含 `-alpha` 预发布版，关闭时仅检测稳定版；缓存 15 分钟，支持立即刷新）。
   2. 管理员在面板点击 **「更新 Agent」** 后，Master 下载目标架构的 `mcui-agent-linux-{amd64|arm64}` 二进制并校验 SHA-256（来自 GitHub Release asset `digest` 或 `SHA256SUMS`），优先缓存至数据目录（`-db` 所在目录，容器内为 `/data`）下的 `agent-cache/`（若主缓存目录不可写则自动回退至系统临时目录 `mcui-agent-cache`，不会向只读的 `-bin-dir` 写入缓存），随后通过已建立的 Yamux 反向隧道向 Agent 下发更新指令并流式分发二进制，不要求节点服务器直接访问 GitHub。
