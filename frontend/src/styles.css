@@ -136,6 +136,30 @@ body,
   gap: 8px;
 }
 
+.mcui-node-header .ant-drawer-close,
+.mcui-node-title > :not(.mcui-ellipsis) {
+  flex-shrink: 0;
+}
+
+.mcui-node-header .ant-drawer-title {
+  min-width: 0;
+}
+
+.mcui-node-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .ant-drawer-header.mcui-node-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+    padding: 12px 16px;
+  }
+}
+
 .mcui-nowrap {
   white-space: nowrap !important;
 }

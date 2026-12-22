@@ -660,13 +660,14 @@ export default function NodesPage() {
 
       {/* Node Detail & Multi-Core Slots Drawer (synced with /nodes/:nodeId) */}
       <Drawer
+        classNames={{ header: 'mcui-node-header' }}
         title={
           activeNode ? (
-            <Space>
+            <div className="mcui-node-title">
               <Badge status={activeNode.online ? 'success' : 'default'} />
-              <span>{activeNode.name}</span>
+              <span className="mcui-ellipsis" title={activeNode.name}>{activeNode.name}</span>
               <Tag>{activeNode.online ? tx('在线', 'Online') : tx('离线', 'Offline')}</Tag>
-            </Space>
+            </div>
           ) : (
             tx('节点详情', 'Node Details')
           )
