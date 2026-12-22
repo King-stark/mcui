@@ -33,6 +33,8 @@ type Node struct {
 	LatestAgentVersion   string  `json:"latestAgentVersion,omitempty" gorm:"-"`
 	AgentUpdateAvailable bool    `json:"agentUpdateAvailable" gorm:"-"`
 	AgentCanSelfUpdate   bool    `json:"agentCanSelfUpdate" gorm:"-"`
+	AgentUpdateID        string  `json:"agentUpdateId,omitempty" gorm:"-"`
+	AgentUpdateQueued    bool    `json:"agentUpdateQueued,omitempty" gorm:"-"`
 	AgentUpdateState     string  `json:"agentUpdateState,omitempty" gorm:"-"`
 	AgentUpdateError     string  `json:"agentUpdateError,omitempty" gorm:"-"`
 	Hostname             string  `json:"hostname" gorm:"size:128"`

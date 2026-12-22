@@ -641,6 +641,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/nodes/{id}", s.requireAdmin(s.handleDeleteNode))
 	mux.HandleFunc("POST /api/nodes/{id}/enroll-token", s.requireAdmin(s.handleRotateEnrollToken))
 	mux.HandleFunc("POST /api/nodes/{id}/reconcile", s.requireAdmin(s.handleReconcileNode))
+	mux.HandleFunc("POST /api/nodes/agent/batch-update", s.requireAdmin(s.handleBatchUpdateAgents))
 	mux.HandleFunc("POST /api/nodes/{id}/agent/update", s.requireAdmin(s.handleUpdateNodeAgent))
 	mux.HandleFunc("POST /api/nodes/{id}/probe-outbounds", s.requireAdmin(s.handleProbeNodeOutbounds))
 	mux.HandleFunc("GET /api/nodes/{id}/xray-config", s.requireScope(service.TokenScopeReadonly, s.handleGetNodeXrayConfig))
@@ -993,6 +994,26 @@ func (s *Server) handleUpdateAgentUpdateSettings(w http.ResponseWriter, r *http.
 		Success: true,
 		Obj:     settings,
 	})
+}
+
+func (s *Server) handleBatchUpdateAgents(w http.ResponseWriter, r *http.Request, user *model.User) {
+	var body struct {
+		NodeIDs       []uint `json:"nodeIds"`
+		TargetVersion string `json:"targetVersion"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: err.Error()})
+		return
+	}
+	batch, err := s.agentUpdateSvc.TriggerBatchUpdate(r.Context(), body.NodeIDs, body.TargetVersion)
+	if err != nil {
+		s.auditSvc.Record(user.Username, s.clientIP(r), "node.agent_batch_update", "nodes", err.Error(), false)
+		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: err.Error()})
+		return
+	}
+	s.auditSvc.Record(user.Username, s.clientIP(r), "node.agent_batch_update", batch.ID,
+		fmt.Sprintf("target=%s accepted=%v skipped=%v", batch.TargetVersion, batch.Accepted, batch.Skipped), len(batch.Accepted) > 0)
+	writeJSON(w, http.StatusAccepted, proto.APIEnvelope[*service.AgentBatchUpdate]{Success: true, Obj: batch})
 }
 
 func (s *Server) handleUpdateNodeAgent(w http.ResponseWriter, r *http.Request, user *model.User) {

@@ -46,6 +46,7 @@ flowchart TD
 - **复杂度**：⭐⭐⭐
 - **依赖**：Phase 2（需要在线节点与状态回报链路）
 - **核心交付**：
+  - `AgentUpdateService`：单节点和批量更新共用节点检查、任务占用、文件校验和下发流程。面板 `/nodes/batch-update` 默认勾选可更新节点，按目标版本上报确认结果，支持失败重试。节点详情抽屉在窄屏下单独排列操作按钮。
   - `CoreService`（`internal/master/service/core_service.go`）：
     - 拉取并缓存 `XTLS/Xray-core`、`SagerNet/sing-box`（过滤 `>= v1.12.0`）与 `enfein/mieru` 官方 GitHub Releases 稳定版本列表及各平台（`linux-amd64` / `linux-arm64`）压缩包下载地址与 SHA-256 摘要。
     - 向指定在线节点下发安装、升级、启停、卸载对应内核的指令，以及读取节点 Core 运行日志。

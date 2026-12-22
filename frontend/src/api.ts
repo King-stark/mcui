@@ -53,6 +53,8 @@ export interface NodeItem {
   agentCanSelfUpdate?: boolean;
   agentUpdateState?: 'updating' | 'failed' | '';
   agentUpdateError?: string;
+  agentUpdateId?: string;
+  agentUpdateQueued?: boolean;
   hostname: string;
   os: string;
   arch: string;

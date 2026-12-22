@@ -136,6 +136,37 @@ body,
   gap: 8px;
 }
 
+.mcui-batch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: 880px;
+  margin: auto;
+}
+
+.mcui-batch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+
+.mcui-batch-row + .mcui-batch-row {
+  border-top: 1px solid rgba(128, 128, 128, 0.2);
+}
+
+.mcui-batch-footer {
+  position: sticky;
+  bottom: env(safe-area-inset-bottom, 0);
+  z-index: 2;
+}
+
+.mcui-batch-footer .mcui-filter-bar {
+  justify-content: flex-end;
+}
+
 .mcui-node-header .ant-drawer-close,
 .mcui-node-title > :not(.mcui-ellipsis) {
   flex-shrink: 0;

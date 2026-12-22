@@ -43,6 +43,7 @@ import {
   type NodeItem,
   type NodeWithEnroll,
 } from './api';
+import { canUpdateAgent } from './agentUpdate';
 import CoreSlotCard from './CoreSlotCard';
 import { NodeCoreSummary } from './CoreWidgets';
 import { getCoreDescriptor, getInstalledCores, sortNodeCores } from './cores';
@@ -112,6 +113,7 @@ export default function NodesPage() {
   const activeCoreSlots = useMemo(() => sortNodeCores(activeNode?.cores), [activeNode?.cores]);
   const installedCount = useMemo(() => getInstalledCores(activeNode).length, [activeNode]);
 
+  const updateCount = nodes.filter(canUpdateAgent).length;
   const onlineCount = useMemo(() => nodes.filter((n) => n.online).length, [nodes]);
   const filteredNodes = useMemo(() => {
     const q = keyword.trim().toLowerCase();
@@ -295,6 +297,9 @@ export default function NodesPage() {
               { label: tx(`离线 (${nodes.length - onlineCount})`, `Offline (${nodes.length - onlineCount})`), value: 'offline' },
             ]}
           />
+          <Button icon={<CloudUploadOutlined />} disabled={!updateCount} onClick={() => navigate('/nodes/batch-update')}>
+            {tx('批量更新', 'Batch update')} ({updateCount})
+          </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
             {tx('添加节点', 'Add Node')}
           </Button>

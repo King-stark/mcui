@@ -37,6 +37,7 @@ import { useI18n } from './i18n';
 import LoginView from './LoginView';
 
 const OverviewPage = lazy(() => import('./OverviewPage'));
+const AgentBatchPage = lazy(() => import('./AgentBatchPage'));
 const NodesPage = lazy(() => import('./NodesPage'));
 const InboundsPage = lazy(() => import('./InboundsPage'));
 const RoutingPage = lazy(() => import('./RoutingPage'));
@@ -536,6 +537,7 @@ export default function App() {
                 <Route path="/login" element={<Navigate to={loginRedirectTarget} replace />} />
                 <Route path="/overview" element={<OverviewPage />} />
                 <Route path="/nodes" element={<NodesPage />} />
+                <Route path="/nodes/batch-update" element={<AgentBatchPage />} />
                 <Route path="/nodes/:nodeId" element={<NodesPage />} />
                 <Route path="/inbounds" element={<InboundsPage />} />
                 <Route path="/routing" element={<RoutingPage />} />

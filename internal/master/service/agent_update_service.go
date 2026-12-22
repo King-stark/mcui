@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hurried9326/mcui/internal/master/hub"
 	"github.com/hurried9326/mcui/internal/master/model"
 	"github.com/hurried9326/mcui/internal/master/tunnel"
@@ -59,6 +60,7 @@ type cachedBinaryFile struct {
 }
 
 type nodeUpdateStatus struct {
+	AttemptID     string
 	State         string
 	Error         string
 	TargetVersion string
@@ -67,7 +69,7 @@ type nodeUpdateStatus struct {
 
 type AgentUpdateService struct {
 	db          *gorm.DB
-	tunnels     *tunnel.Manager
+	tunnels     agentUpdateTunnel
 	wsHub       *hub.Hub
 	httpClient  *http.Client
 	releasesURL string
@@ -87,9 +89,8 @@ func NewAgentUpdateService(gdb *gorm.DB, tunnels *tunnel.Manager, wsHub *hub.Hub
 	if strings.TrimSpace(cacheDir) == "" {
 		cacheDir = filepath.Join(os.TempDir(), "mcui-agent-cache")
 	}
-	return &AgentUpdateService{
+	svc := &AgentUpdateService{
 		db:            gdb,
-		tunnels:       tunnels,
 		wsHub:         wsHub,
 		httpClient:    &http.Client{Timeout: 30 * time.Second},
 		releasesURL:   mcuiReleasesAPI,
@@ -98,6 +99,10 @@ func NewAgentUpdateService(gdb *gorm.DB, tunnels *tunnel.Manager, wsHub *hub.Hub
 		nodeStates:    make(map[uint]nodeUpdateStatus),
 		binaryCache:   make(map[string]cachedBinaryFile),
 	}
+	if tunnels != nil {
+		svc.tunnels = tunnels
+	}
+	return svc
 }
 
 func (s *AgentUpdateService) SetReleasesURLForTest(u string) {
@@ -536,6 +541,8 @@ func (s *AgentUpdateService) EnrichNode(node *model.Node) {
 
 	node.AgentCanSelfUpdate = canSelf
 	node.AgentUpdateState = st.State
+	node.AgentUpdateID = st.AttemptID
+	node.AgentUpdateQueued = st.State == "updating" && st.StartedAt.IsZero()
 	node.AgentUpdateError = st.Error
 
 	rel, err := selectLatestAgentRelease(releases, checkDev)
@@ -568,90 +575,29 @@ func (s *AgentUpdateService) TriggerNodeUpdate(ctx context.Context, nodeID uint)
 	if err := s.db.Preload("Cores").First(&node, nodeID).Error; err != nil {
 		return nil, err
 	}
-	if s.tunnels == nil || !s.tunnels.IsOnline(nodeID) {
-		return nil, errors.New("agent node is offline")
+	if err := s.checkUpdateNode(&node); err != nil {
+		return nil, err
 	}
-	if node.OS != "linux" || (node.Arch != "amd64" && node.Arch != "arm64") {
-		return nil, fmt.Errorf("unsupported agent platform %s/%s", node.OS, node.Arch)
-	}
-
-	s.mu.Lock()
-	if !s.canSelfUpdate[nodeID] {
-		s.mu.Unlock()
-		return nil, errors.New("当前 Agent 版本不支持远程一键更新，请先通过「操作命令」手动更新一次")
-	}
-	if s.updateStatusLocked(nodeID).State == "updating" {
-		s.mu.Unlock()
-		return nil, errors.New("agent update is already in progress")
-	}
-	s.mu.Unlock()
-
-	checkDev := s.CheckDevEnabled()
-	rel, err := s.GetLatestRelease(ctx, checkDev, true)
+	rel, err := s.GetLatestRelease(ctx, s.CheckDevEnabled(), true)
 	if err != nil {
 		return nil, err
 	}
-	asset, ok := rel.Assets[node.Arch]
-	if !ok {
-		return nil, fmt.Errorf("release %s does not include linux/%s binary", rel.Version, node.Arch)
+	id := uuid.NewString()
+	if err := s.reserveUpdate(&node, rel, id); err != nil {
+		return nil, err
 	}
-	if !IsAgentVersionOlder(node.AgentVersion, rel.Version) {
-		return nil, fmt.Errorf("agent is already at %s (latest %s)", node.AgentVersion, rel.Version)
-	}
-
-	s.mu.Lock()
-	// Release lookup above can race another request for the same node.
-	if s.updateStatusLocked(nodeID).State == "updating" {
-		s.mu.Unlock()
-		return nil, errors.New("agent update is already in progress")
-	}
-	s.nodeStates[nodeID] = nodeUpdateStatus{
-		State:         "updating",
-		TargetVersion: rel.Version,
-		StartedAt:     time.Now(),
-	}
-	s.mu.Unlock()
 	s.broadcastNode(nodeID)
-
-	cached, err := s.ensureBinaryCached(ctx, rel.Version, asset)
-	if err != nil {
-		s.setNodeFailed(nodeID, err.Error())
+	if err := s.dispatchUpdate(ctx, node, id, func() (cachedBinaryFile, error) {
+		return s.ensureBinaryCached(ctx, rel.Version, rel.Assets[node.Arch])
+	}); err != nil {
 		return nil, err
 	}
-
-	reqBody := proto.AgentUpdateRequest{
-		Version: rel.Version,
-		Size:    cached.Size,
-		SHA256:  cached.SHA256,
+	if err := s.db.Preload("Cores").First(&node, nodeID).Error; err != nil {
+		return nil, err
 	}
-	if err := s.tunnels.TriggerAgentUpdate(ctx, nodeID, reqBody); err != nil {
-		msg := err.Error()
-		if strings.Contains(msg, "HTTP 404") {
-			msg = "当前 Agent 版本不支持远程一键更新，请先通过「操作命令」手动更新一次"
-		}
-		s.setNodeFailed(nodeID, msg)
-		return nil, errors.New(msg)
-	}
-
-	_ = s.db.Preload("Cores").First(&node, nodeID).Error
-	if s.tunnels != nil {
-		node.Online = s.tunnels.IsOnline(nodeID)
-	}
+	node.Online = s.tunnels.IsOnline(nodeID)
 	s.EnrichNode(&node)
 	return &node, nil
-}
-
-func (s *AgentUpdateService) setNodeFailed(nodeID uint, msg string) {
-	s.mu.Lock()
-	st := s.nodeStates[nodeID]
-	if st.State != "updating" {
-		s.mu.Unlock()
-		return
-	}
-	st.State, st.Error = "failed", msg
-	s.nodeStates[nodeID] = st
-	s.mu.Unlock()
-	s.broadcastNode(nodeID)
 }
 
 func (s *AgentUpdateService) broadcastNode(nodeID uint) {
