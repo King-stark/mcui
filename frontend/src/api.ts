@@ -549,7 +549,23 @@ export interface ShareLinkItem {
   yamabikoConfig?: string;
 }
 
+export type PreviewResult = 'included' | 'unsupported' | 'excluded' | 'missing_address' | 'inbound_disabled' | 'node_unavailable' | 'invalid_host_rule';
+
+export interface SubscriptionPreviewRow {
+  inboundId: number;
+  name: string;
+  nodeName: string;
+  protocol: ProtocolType;
+  raw: PreviewResult;
+  clash: PreviewResult;
+  singbox: PreviewResult;
+}
+
 export interface SubscriptionBundle {
+  preview?: {
+    status: 'active' | 'disabled' | 'expired' | 'exhausted';
+    rows: SubscriptionPreviewRow[];
+  };
   client: ClientItem;
   links: string[];
   linkItems?: ShareLinkItem[];

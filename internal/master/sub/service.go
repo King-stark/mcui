@@ -38,14 +38,19 @@ type ShareLinkItem struct {
 }
 
 type SubscriptionBundle struct {
-	Client       model.Client     `json:"client"`
-	Links        []string         `json:"links"`
-	LinkItems    []ShareLinkItem  `json:"linkItems"`
-	RawB64       string           `json:"rawBase64"`
-	SingboxItems []map[string]any `json:"-"`
+	Client       model.Client         `json:"client"`
+	Links        []string             `json:"links"`
+	LinkItems    []ShareLinkItem      `json:"linkItems"`
+	RawB64       string               `json:"rawBase64"`
+	SingboxItems []map[string]any     `json:"-"`
+	Preview      *SubscriptionPreview `json:"preview,omitempty"`
 }
 
 func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionBundle, error) {
+	return s.buildBySubID(subID, len(appendNode) > 0 && appendNode[0], nil)
+}
+
+func (s *Service) buildBySubID(subID string, appendNode bool, preview *SubscriptionPreview) (*SubscriptionBundle, error) {
 	var cl model.Client
 	if err := s.db.Where("sub_id = ?", strings.TrimSpace(subID)).First(&cl).Error; err != nil {
 		return nil, err
@@ -55,9 +60,21 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 		Client:    cl,
 		Links:     []string{},
 		LinkItems: []ShareLinkItem{},
+		Preview:   preview,
 	}
-	now := time.Now().UnixMilli()
-	if !cl.Enable || (cl.TotalBytes > 0 && cl.Up+cl.Down >= cl.TotalBytes) || (cl.ExpiryTime > 0 && now >= cl.ExpiryTime) {
+	status := "active"
+	switch {
+	case !cl.Enable:
+		status = "disabled"
+	case cl.ExpiryTime > 0 && time.Now().UnixMilli() >= cl.ExpiryTime:
+		status = "expired"
+	case cl.TotalBytes > 0 && cl.Up+cl.Down >= cl.TotalBytes:
+		status = "exhausted"
+	}
+	if status != "active" {
+		if preview != nil {
+			preview.Status = status
+		}
 		return bundle, nil
 	}
 
@@ -77,7 +94,11 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 	}
 
 	var inbounds []model.Inbound
-	if err := s.db.Where("id IN ? AND enable = ?", ibIDs, true).Order("sort_order ASC, id ASC").Find(&inbounds).Error; err != nil {
+	query := s.db.Where("id IN ?", ibIDs)
+	if preview == nil {
+		query = query.Where("enable = ?", true)
+	}
+	if err := query.Order("sort_order ASC, id ASC").Find(&inbounds).Error; err != nil {
 		return nil, err
 	}
 	if len(inbounds) == 0 {
@@ -100,7 +121,7 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 
 	remarkCounts := make(map[string]int)
 	for _, ib := range inbounds {
-		if _, ok := nodeMap[ib.NodeID]; ok {
+		if _, ok := nodeMap[ib.NodeID]; ok && ib.Enable {
 			remarkCounts[ib.Remark]++
 		}
 	}
@@ -130,6 +151,12 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 				sbItems = buildSingboxOutbounds(ib, cl, host, flow, remark)
 			}
 		}
+		if preview != nil {
+			preview.record(ib, node.Name, remark,
+				formatResult(uri != "", exclude["raw"]),
+				formatResult(clashCfg != "", exclude["clash"]),
+				formatResult(len(sbItems) > 0, exclude["singbox"]))
+		}
 		if uri != "" {
 			bundle.Links = append(bundle.Links, uri)
 		}
@@ -154,7 +181,12 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 
 	for _, ib := range inbounds {
 		node, ok := nodeMap[ib.NodeID]
+		if !ib.Enable {
+			preview.skip(ib, node.Name, "", "inbound_disabled")
+			continue
+		}
 		if !ok {
+			preview.skip(ib, "", "", "node_unavailable")
 			continue
 		}
 		flow := cl.Flow
@@ -168,18 +200,25 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 		if len(rules) > 0 {
 			for _, rule := range rules {
 				addrs := splitHostRuleAddresses(rule.Address)
+				baseRemark := strings.TrimSpace(rule.Remark)
+				if baseRemark == "" {
+					baseRemark = ib.Remark
+				}
 				if len(addrs) == 0 {
+					preview.skip(ib, node.Name, baseRemark, "invalid_host_rule")
 					continue
 				}
 				exclude := parseExcludeSubTypes(rule.ExcludeSubTypes)
 				baseEffIb := applyHostRuleToInbound(ib, rule)
 				for idx, rawAddr := range addrs {
-					parsedHost, addrPort, perr := parseHostRuleAddress(rawAddr)
-					if perr != nil {
-						continue
+					displayRemark := baseRemark
+					if len(addrs) > 1 {
+						displayRemark = fmt.Sprintf("%s #%d", baseRemark, idx+1)
 					}
+					parsedHost, addrPort, perr := parseHostRuleAddress(rawAddr)
 					effHost := formatURLHost(parsedHost)
-					if effHost == "" {
+					if perr != nil || effHost == "" {
+						preview.skip(ib, node.Name, displayRemark, "invalid_host_rule")
 						continue
 					}
 					effIb := baseEffIb
@@ -189,19 +228,8 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 							effIb.Settings = clearMieruPortRange(effIb.Settings)
 						}
 					}
-					baseRemark := strings.TrimSpace(rule.Remark)
-					if baseRemark == "" {
-						baseRemark = ib.Remark
-					}
-					displayRemark := baseRemark
-					var remark string
-					if len(addrs) > 1 {
-						displayRemark = fmt.Sprintf("%s #%d", baseRemark, idx+1)
-						remark = fmt.Sprintf("%s #%d-%s", baseRemark, idx+1, cl.Email)
-					} else {
-						remark = fmt.Sprintf("%s-%s", baseRemark, cl.Email)
-					}
-					if len(appendNode) > 0 && appendNode[0] && remarkCounts[ib.Remark] > 1 && strings.TrimSpace(rule.Remark) == "" {
+					remark := displayRemark + "-" + cl.Email
+					if appendNode && remarkCounts[ib.Remark] > 1 && strings.TrimSpace(rule.Remark) == "" {
 						remark += " - " + node.Name
 					}
 					appendEntry(node, effIb, effHost, flow, displayRemark, remark, exclude)
@@ -216,13 +244,14 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 		}
 		host := resolveNodeHost(node, family)
 		if host == "" {
+			preview.skip(ib, node.Name, "", "missing_address")
 			continue
 		}
 		remark := fmt.Sprintf("%s-%s", ib.Remark, cl.Email)
 		if family == "ipv6" {
 			remark = fmt.Sprintf("[IPv6] %s-%s-%s", node.Name, ib.Remark, cl.Email)
 		}
-		if len(appendNode) > 0 && appendNode[0] && remarkCounts[ib.Remark] > 1 {
+		if appendNode && remarkCounts[ib.Remark] > 1 {
 			remark += " - " + node.Name
 		}
 		appendEntry(node, ib, host, flow, ib.Remark, remark, nil)

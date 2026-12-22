@@ -249,6 +249,18 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 
 ## 订阅格式与 Clash 兼容
 
+### 查看客户端的订阅预览
+
+1. 在「客户端」列表点击二维码图标。弹窗默认生成自动识别客户端的订阅地址；选择通用链接（`raw` 明文 URI 列表）、Clash / Mihomo 或 sing-box 后，二维码与复制地址同步切换。开启重名后缀会重新生成预览和单节点内容。
+2. 在「格式对比」查看三种格式的总输出数和最终名称。搜索节点名、协议、入站 ID，或只看未输出项。自动模式筛出任一格式有遗漏的条目；指定格式时仅筛该格式的遗漏。筛选不修改订阅地址、客户端授权或输出总数。预览是已保存配置的快照，修改配置后点击刷新。
+3. 「单节点分享」仅列出可复制链接或配置的条目。仅有 Clash YAML 时直接显示配置；仅由 sing-box 聚合订阅输出的条目在格式对比中可见。Tsubasa 首次连接请下载 `yamabiko.toml`。
+
+**统计口径**：一个启用的 Host 规则含多个地址时逐地址计数；辅助出站不重复计数。停用的入站、停用或缺失的节点、地址缺失、无效 Host 规则也会列出原因。勾选表示格式生成器产出了内容，不代表网络连通或特定客户端版本可用。预览不模拟手工追加的 `skip` / `exclude`。
+
+**管理接口**：`GET /api/clients/{id}/links?preview=1`（仅管理员，可加 `&node_suffix=1`）。`obj.preview.status` 为 `active`、`disabled`、`expired` 或 `exhausted`；非活跃客户端没有条目。`rows[]` 包含 `inboundId`、`name`、`nodeName`、`protocol` 和 `raw` / `clash` / `singbox` 结果。结果为 `included`、`excluded`（Host 规则排除）、`unsupported`（当前配置无法生成）、`inbound_disabled`、`node_unavailable`、`missing_address` 或 `invalid_host_rule`。默认管理响应和公开订阅均不包含预览字段。该管理接口仍含分享凭据，不要公开或记录完整响应。
+
+### 订阅请求与格式选择
+
 - **聚合订阅端点**：`GET /sub/{subId}`（或自定义子路径 `<subPath>/{subId}`，同时支持 `HEAD`）
   - 默认返回 Base64 编码的多节点 URI 列表（含 `vless://`、`vmess://`、`trojan://`、`ss://`、`hysteria2://`、`tuic://`、`anytls://`、`naive+https://`、`mierus://`、`tsubasa://`）；附加参数支持：
     - `?format=raw`：未编码的明文逐行 URI 列表；

@@ -23,7 +23,6 @@ import {
 import {
   CopyOutlined,
   DeleteOutlined,
-  DownloadOutlined,
   EditOutlined,
   HistoryOutlined,
   KeyOutlined,
@@ -32,11 +31,10 @@ import {
   QrcodeOutlined,
   RetweetOutlined,
   SearchOutlined,
-  SwapOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import SubscriptionModal from './SubscriptionModal';
 import dayjs from 'dayjs';
 import {
   apiRequest,
@@ -47,9 +45,7 @@ import {
   type ClientItem,
   type InboundItem,
   type SecuritySettings,
-  type ShareLinkItem,
   type SubAccessLogItem,
-  type SubscriptionBundle,
 } from './api';
 import { formatInboundPort, formatProtocolLabel, getCoreDescriptor } from './cores';
 import { tr, useI18n } from './i18n';
@@ -113,30 +109,12 @@ export default function ClientsPage() {
   };
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ClientItem | null>(null);
-  const [subModal, setSubModal] = useState<SubscriptionBundle | null>(null);
+  const [subClient, setSubClient] = useState<ClientItem | null>(null);
   const [subLogsClient, setSubLogsClient] = useState<ClientItem | null>(null);
-  const [appendNodeSuffix, setAppendNodeSuffix] = useState(false);
-  const [showNodeConfig, setShowNodeConfig] = useState<Record<string, boolean>>({});
   const [form] = Form.useForm<ClientFormValues>();
   const watchedTrafficReset = Form.useWatch('trafficReset', form) ?? 'never';
   const watchedInboundIds = Form.useWatch('inboundIds', form) ?? [];
   const watchedFlowOverrides = Form.useWatch('flowOverrides', form) ?? {};
-
-  const subLinkItems = useMemo<ShareLinkItem[]>(() => {
-    if (!subModal) return [];
-    if (subModal.linkItems !== undefined && (subModal.linkItems.length > 0 || subModal.links.length === 0)) {
-      return subModal.linkItems;
-    }
-    return subModal.links.map((link, idx) => ({
-      nodeId: 0,
-      nodeName: tx(`节点 #${idx + 1}`, `Node #${idx + 1}`),
-      inboundId: 0,
-      inboundRemark: '',
-      protocol: 'vless',
-      port: 0,
-      link,
-    }));
-  }, [subModal, tx]);
 
   const { data: clients = [], isLoading } = useQuery({
     queryKey: ['clients'],
@@ -342,16 +320,6 @@ export default function ClientsPage() {
       flowOverrides,
     });
     setModalOpen(true);
-  };
-
-  const openSubModal = async (cl: ClientItem) => {
-    try {
-      const bundle = await apiRequest<SubscriptionBundle>(`/api/clients/${cl.id}/links`);
-      setShowNodeConfig({});
-      setSubModal(bundle);
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : tx('获取订阅链接失败', 'Failed to fetch subscription links'));
-    }
   };
 
   return (
@@ -571,13 +539,13 @@ export default function ClientsPage() {
                         }}
                       />
                     </Tooltip>
-                    <Tooltip title={tx('二维码与单节点链接', 'QR code & per-node links')}>
+                    <Tooltip title={tx('订阅预览、二维码与单节点链接', 'Subscription preview, QR code & node links')}>
                       <Button
                         size="small"
                         type="text"
                         icon={<QrcodeOutlined />}
-                        aria-label={tx('二维码与单节点链接', 'QR code & per-node links')}
-                        onClick={() => openSubModal(r)}
+                        aria-label={tx('订阅预览、二维码与单节点链接', 'Subscription preview, QR code & node links')}
+                        onClick={() => setSubClient(r)}
                       />
                     </Tooltip>
                     <Tooltip title={tx('编辑与分配节点', 'Edit & assign inbounds')}>
@@ -883,265 +851,13 @@ export default function ClientsPage() {
         </Form>
       </Modal>
 
-      <Modal
-        title={subModal ? tx(`订阅与节点链接 — ${subModal.client.email}`, `Subscription & Links — ${subModal.client.email}`) : tx('订阅详情', 'Subscription Details')}
-        open={!!subModal}
-        onCancel={() => {
-          setSubModal(null);
-          setShowNodeConfig({});
-        }}
-        footer={null}
-        width={640}
-      >
-        {subModal && (
-          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-            <Space><Switch checked={appendNodeSuffix} onChange={setAppendNodeSuffix} />{tx('重名入站添加节点名后缀', 'Append node name suffix for duplicate remarks')}</Space>
-            <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
-              <div style={{ padding: 10, background: '#fff', borderRadius: 10, border: '1px solid var(--mcui-border)' }}>
-                <QRCodeSVG value={`${subscriptionURL(subModal.client.subId)}${appendNodeSuffix ? '?node_suffix=1' : ''}`} size={136} />
-              </div>
-              <div style={{ flex: 1, minWidth: 240 }}>
-                <Typography.Text strong>{tx('聚合订阅地址 (自适应全部已绑节点):', 'Unified Subscription URL (all bound nodes):')}</Typography.Text>
-                <div className="code-box mono" style={{ marginTop: 6, marginBottom: 8 }}>
-                  {subscriptionURL(subModal.client.subId)}{appendNodeSuffix ? '?node_suffix=1' : ''}
-                </div>
-                <Space size={8} wrap>
-                  <Button
-                    type="primary"
-                    size="small"
-                    icon={<CopyOutlined />}
-                    onClick={async () => {
-                      try {
-                        await copyToClipboard(`${subscriptionURL(subModal.client.subId)}${appendNodeSuffix ? '?node_suffix=1' : ''}`);
-                        message.success(tx('订阅链接已复制', 'Subscription URL copied'));
-                      } catch (e) {
-                        message.error(e instanceof Error ? e.message : tx('复制失败', 'Copy failed'));
-                      }
-                    }}
-                  >
-                    {tx('复制通用订阅', 'Copy Universal Sub')}
-                  </Button>
-                  <Button
-                    size="small"
-                    icon={<CopyOutlined />}
-                    onClick={async () => {
-                      try {
-                        await copyToClipboard(`${subscriptionURL(subModal.client.subId)}?format=clash${appendNodeSuffix ? '&node_suffix=1' : ''}`);
-                        message.success(tx('Clash (Mihomo) 订阅地址已复制', 'Clash (Mihomo) subscription URL copied'));
-                      } catch (e) {
-                        message.error(e instanceof Error ? e.message : tx('复制失败', 'Copy failed'));
-                      }
-                    }}
-                  >
-                    {tx('Clash 订阅', 'Clash Sub')}
-                  </Button>
-                  <Button
-                    size="small"
-                    icon={<CopyOutlined />}
-                    onClick={async () => {
-                      try {
-                        await copyToClipboard(`${subscriptionURL(subModal.client.subId)}?format=singbox${appendNodeSuffix ? '&node_suffix=1' : ''}`);
-                        message.success(tx('sing-box 订阅地址已复制', 'sing-box subscription URL copied'));
-                      } catch (e) {
-                        message.error(e instanceof Error ? e.message : tx('复制失败', 'Copy failed'));
-                      }
-                    }}
-                  >
-                    {tx('sing-box 订阅', 'sing-box Sub')}
-                  </Button>
-                </Space>
-              </div>
-            </div>
-
-            {subLinkItems.some((item) => item.protocol === 'tsubasa') && (
-              <Alert
-                type="info"
-                showIcon
-                title={tx(
-                  '首次使用请下载 Yamabiko TOML。tsubasa:// 不含隧道地址和 FEC 设置，Clash 和 sing-box 订阅不含 Tsubasa。',
-                  'Download the Yamabiko TOML for initial setup. The tsubasa:// link omits tunnel IP and FEC. Clash and sing-box subscriptions exclude Tsubasa.',
-                )}
-              />
-            )}
-
-            <div>
-              <Typography.Text strong>{tx(`单节点直连分享链接 (${subLinkItems.length}):`, `Direct Node Share Links (${subLinkItems.length}):`)}</Typography.Text>
-              {subLinkItems.length === 0 ? (
-                <div style={{ marginTop: 8 }}>
-                  <Typography.Text type="secondary">
-                    {tx(
-                      '当前无可用链接（请确认已绑定启用的入站，且对应节点已有公网 IP 或连接域名）',
-                      'No links available (ensure enabled inbounds are bound and nodes have a public IP or host)',
-                    )}
-                  </Typography.Text>
-                </div>
-              ) : (
-                <Space orientation="vertical" size={8} style={{ width: '100%', marginTop: 8 }}>
-                  {subLinkItems.map((item, idx) => {
-                    const nodeLabel = item.nodeName || (item.nodeId ? tx(`节点 #${item.nodeId}`, `Node #${item.nodeId}`) : tx(`节点 #${idx + 1}`, `Node #${idx + 1}`));
-                    const inboundLabel =
-                      item.inboundRemark || `${formatProtocolLabel(item.protocol)}${item.port ? ` :${item.port}` : ''}`;
-                    const coreType = item.coreType || inboundMap.get(item.inboundId)?.coreType;
-                    const coreMeta = coreType ? getCoreDescriptor(coreType) : null;
-                    const itemKey = `${item.inboundId || 'item'}-${idx}`;
-                    const config = item.yamabikoConfig || item.clashConfig;
-                    const configLabel = item.yamabikoConfig ? 'Yamabiko TOML' : tx('Clash 配置', 'Clash Config');
-                    const showingConfig = Boolean(config && showNodeConfig[itemKey]);
-                    const displayValue = showingConfig && config ? config : item.link;
-                    const copyLabel = showingConfig ? configLabel : tx('节点链接', 'Node link');
-                    const tooltipTitle = [
-                      inboundLabel,
-                      nodeLabel,
-                      coreMeta?.name,
-                      item.port ? `${formatProtocolLabel(item.protocol)} :${item.port}` : formatProtocolLabel(item.protocol),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-                    return (
-                      <div
-                        key={itemKey}
-                        className="code-box"
-                        style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px' }}
-                      >
-                        <div className="client-share-link-header">
-                          <div className="client-share-link-details">
-                            <Tooltip title={tooltipTitle}>
-                              <Typography.Text
-                                strong
-                                className="client-share-link-inbound"
-                                style={{
-                                  fontSize: 13,
-                                  maxWidth: 220,
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {inboundLabel}
-                              </Typography.Text>
-                            </Tooltip>
-                            <Tag
-                              className="client-share-node-tag"
-                              style={{
-                                marginInlineEnd: 0,
-                                flexShrink: 0,
-                                maxWidth: 160,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                            >
-                              {nodeLabel}
-                            </Tag>
-                            {coreMeta && (
-                              <Tag color={coreMeta.tagColor} style={{ marginInlineEnd: 0, flexShrink: 0 }}>
-                                {coreMeta.name}
-                              </Tag>
-                            )}
-                          </div>
-                          <span className="client-share-link-action">
-                            <Tooltip
-                              title={
-                                config
-                                  ? showingConfig
-                                    ? tx('切回标准分享链接', 'Switch to standard share link')
-                                    : tx(`切换为 ${configLabel}`, `Switch to ${configLabel}`)
-                                  : tx('当前协议或传输方式暂不支持 Clash 配置', 'Clash config is not supported for this protocol or transport')
-                              }
-                            >
-                              <Button
-                                size="small"
-                                icon={<SwapOutlined />}
-                                disabled={!config}
-                                onClick={() =>
-                                  setShowNodeConfig((prev) => ({
-                                    ...prev,
-                                    [itemKey]: !prev[itemKey],
-                                  }))
-                                }
-                              >
-                                {showingConfig ? tx('分享链接', 'Share Link') : configLabel}
-                              </Button>
-                            </Tooltip>
-                          </span>
-                        </div>
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: showingConfig ? 'flex-start' : 'center',
-                            gap: 8,
-                          }}
-                        >
-                          {showingConfig ? (
-                            <pre
-                              className="mono"
-                              style={{
-                                margin: 0,
-                                flex: 1,
-                                minWidth: 0,
-                                whiteSpace: 'pre-wrap',
-                                wordBreak: 'break-all',
-                                fontSize: 12,
-                                lineHeight: 1.5,
-                                maxHeight: 220,
-                                overflowY: 'auto',
-                              }}
-                            >
-                              {displayValue}
-                            </pre>
-                          ) : (
-                            <span
-                              className="mono"
-                              title={item.link}
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {item.link}
-                            </span>
-                          )}
-                          {item.yamabikoConfig && (
-                            <Tooltip title={tx('下载 yamabiko.toml', 'Download yamabiko.toml')}>
-                              <Button
-                                aria-label={tx('下载 yamabiko.toml', 'Download yamabiko.toml')}
-                                size="small"
-                                type="link"
-                                icon={<DownloadOutlined />}
-                                download="yamabiko.toml"
-                                href={`data:application/toml;charset=utf-8,${encodeURIComponent(item.yamabikoConfig)}`}
-                              />
-                            </Tooltip>
-                          )}
-                          <Tooltip title={tx(`复制${copyLabel}`, `Copy ${copyLabel}`)}>
-                            <Button
-                              aria-label={tx(`复制${copyLabel}`, `Copy ${copyLabel}`)}
-                              size="small"
-                              type="link"
-                              style={{ flexShrink: 0 }}
-                              icon={<CopyOutlined />}
-                              onClick={async () => {
-                                try {
-                                  await copyToClipboard(displayValue);
-                                  message.success(tx(`${copyLabel}已复制`, `${copyLabel} copied`));
-                                } catch (e) {
-                                  message.error(e instanceof Error ? e.message : tx('复制失败', 'Copy failed'));
-                                }
-                              }}
-                            />
-                          </Tooltip>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </Space>
-              )}
-            </div>
-          </Space>
-        )}
-      </Modal>
+      {subClient && (
+        <SubscriptionModal
+          client={subClient}
+          subscriptionURL={subscriptionURL}
+          onClose={() => setSubClient(null)}
+        />
+      )}
 
       <Modal
         title={subLogsClient ? tx(`订阅访问日志 — ${subLogsClient.email}`, `Subscription Access Logs — ${subLogsClient.email}`) : tx('订阅访问日志', 'Subscription Access Logs')}

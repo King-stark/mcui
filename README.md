@@ -244,7 +244,7 @@ bash /tmp/mcui-install.sh install
    - 如需配置路由分流规则、外部出站或跨节点链式出站，前往 **「路由与出站」**（`/routing`）选择 Xray 或 sing-box，或从节点详情的对应内核插槽进入，详见 [技术参考文档 · 多内核路由与出站入口](docs/technical-reference.md#多内核路由与出站入口)。
 4. **创建客户端与分发订阅**
    - 前往 **「客户端」**（`/clients`）创建账号并跨节点、跨内核绑定入站（支持一键全选 / 清空）。
-   - 一键复制聚合订阅链接（默认 `/sub/{subId}`，可在系统设置调整子路径，支持 `?format=raw` / `?format=clash` / `?format=singbox` / `?format=info`，浏览器直开可查看剩余流量、到期时间与可用节点状态页）或二维码；单节点分享弹窗以入站名称前置展示，支持一键切换标准链接与 Clash（Mihomo）`proxies` YAML。
+   - 一键复制聚合订阅链接（默认 `/sub/{subId}`，可在系统设置调整子路径，支持 `?format=raw` / `?format=clash` / `?format=singbox` / `?format=info`，浏览器直开可查看剩余流量、到期时间与可用节点状态页）或二维码；点击客户端的二维码图标打开[订阅预览](docs/technical-reference.md#订阅格式与-clash-兼容)，对比各格式输出数、搜索节点、查看未输出原因。切换格式后二维码与复制地址同步更新；「单节点分享」提供链接、Clash YAML 或 Yamabiko TOML。
    - 面板外观主题（明暗模式、风格与配色方案）及管理员凭据可在 **「系统设置」**（`/settings`）调整。
 
 ## 源码构建与测试

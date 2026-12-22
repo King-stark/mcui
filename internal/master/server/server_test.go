@@ -346,6 +346,15 @@ func TestFullWorkflow_BareAgent_RemoteInstallCore_MultiInboundClientSub(t *testi
 		t.Fatalf("unexpected linkItems in client links response: %+v", linksEnv.Obj.LinkItems)
 	}
 
+	if linksEnv.Obj.Preview != nil {
+		t.Fatal("default links response should not include diagnostics")
+	}
+	code, previewEnv := doAdminJSON[sub.SubscriptionBundle](t, http.MethodGet, ts.URL+"/api/clients/1/links?preview=1", adminToken, nil)
+	preview := previewEnv.Obj.Preview
+	if code != http.StatusOK || preview == nil || len(preview.Rows) != 1 || preview.Rows[0].Raw != "included" {
+		t.Fatalf("unexpected links preview: HTTP %d %+v", code, preview)
+	}
+
 	// An ordinary report must not undo an explicit stop with configured inbounds.
 	stopAt := time.Now().UnixMilli()
 	code, stopped := doAdminJSON[proto.CoreStatus](t, "POST", ts.URL+"/api/nodes/1/cores/action", adminToken, map[string]string{"action": "stop"})

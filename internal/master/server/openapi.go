@@ -525,10 +525,14 @@ func buildOpenAPISpec() map[string]any {
 			},
 			"/api/clients/{id}/links": map[string]any{
 				"get": makeOp(opOpts{
-					summary:  "Get client subscription URLs and generated node share links",
-					tag:      "Clients",
-					scope:    "admin",
-					params:   []map[string]any{idParam},
+					summary: "Get client subscription URLs and generated node share links",
+					tag:     "Clients",
+					scope:   "admin",
+					params: []map[string]any{
+						idParam,
+						queryParam("preview", "integer", "Set to 1 for obj.preview.status and rows with raw, clash and singbox output results or omission reasons"),
+						queryParam("node_suffix", "integer", "Set to 1 to append node names to duplicate inbound remarks"),
+					},
 					respDesc: "obj.rawBase64 includes tsubasa:// links alongside other protocols. For tsubasa, obj.linkItems[].yamabikoConfig is a complete single-node TOML with the client's assigned tun-addr, FEC and obfuscation settings. Clash and sing-box omit tsubasa.",
 				}),
 			},

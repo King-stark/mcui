@@ -242,7 +242,7 @@ Start a pre-built or locally compiled Master binary (listens on `127.0.0.1:2053`
    - For split routing, external outbounds, or multi-node outbound chains, visit **Routing & Outbounds** (`/routing`) for Xray or sing-box (or jump from the node's Core Slot). See [Technical Reference (ZH) · Multi-Core Routing](docs/technical-reference.md#多内核路由与出站入口).
 4. **Create Clients & Distribute Subscriptions**
    - Visit **Clients** (`/clients`) to create accounts and bind inbounds across nodes and cores (supports select-all / clear-all).
-   - Copy the aggregated subscription URL (default `/sub/{subId}`, customizable sub-path; supports `?format=raw`, `?format=clash`, `?format=singbox`, `?format=info`, plus a bilingual status page when opened in a browser) or scan the QR code. Single-node share dialogs lead with the inbound remark and toggle cleanly between standard links and Clash (Mihomo) `proxies` YAML.
+   - Copy the aggregated subscription URL (default `/sub/{subId}`, customizable sub-path; supports `?format=raw`, `?format=clash`, `?format=singbox`, `?format=info`, plus a bilingual status page when opened in a browser) or scan the QR code. Click the QR icon in Clients to preview output counts by format, search entries and see why nodes were omitted. The QR code and copied URL follow the selected format. The **Node links** tab offers individual links, Clash YAML or Yamabiko TOML where available.
    - Adjust appearance (light/dark/system, flat/elevated, color palette) and admin credentials in **Settings** (`/settings`).
 
 ## Build and Test from Source

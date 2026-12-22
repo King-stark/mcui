@@ -108,6 +108,19 @@ func TestHostRuleExpansionAndOrdering(t *testing.T) {
 		t.Fatalf("expected CDN override with per-address ports in Clash YAML:\n%s", clashYAML)
 	}
 
+	withPreview, err := svc.BuildPreviewBySubID(cl.SubID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := withPreview.Preview.Rows
+	if len(rows) != 4 || rows[0].Name != "CF-CDN #1-bob@example.com" || rows[0].Clash != "included" || rows[0].Singbox != "included" ||
+		rows[3].Raw != "included" || rows[3].Clash != "excluded" || rows[3].Singbox != "excluded" {
+		t.Fatalf("unexpected preview of expanded hosts: %+v", rows)
+	}
+	if bundle.Preview != nil || bundle.RawB64 != withPreview.RawB64 || clashYAML != BuildClashYAML(withPreview, nil) {
+		t.Fatal("preview must not change subscription content")
+	}
+
 	infoEN := BuildSubscriptionInfoWithLang(bundle, "https://panel.example.com", "/sub", "", "en")
 	if infoEN.StatusText != "Active" {
 		t.Fatalf("expected English status text, got %q", infoEN.StatusText)

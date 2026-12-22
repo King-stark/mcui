@@ -137,6 +137,14 @@ func TestBuildBySubID_IncludesNodeMetadata(t *testing.T) {
 		}
 		first, _ := url.Parse(bundle.Links[0])
 		second, _ := url.Parse(bundle.Links[1])
+		admin, err := svc.BuildPreviewBySubID(cl.SubID, withNode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := admin.Preview.Rows
+		if len(rows) != 2 || rows[0].Name != first.Fragment || rows[1].Name != second.Fragment {
+			t.Fatalf("preview did not use final names: %+v", rows)
+		}
 		if first.Fragment == second.Fragment {
 			t.Fatal("duplicate subscription names")
 		}

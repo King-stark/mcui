@@ -1714,7 +1714,14 @@ func (s *Server) handleGetClientLinks(w http.ResponseWriter, r *http.Request, _ 
 		writeGormErr(w, err)
 		return
 	}
-	bundle, err := s.subSvc.BuildBySubID(cl.SubID)
+	w.Header().Set("Cache-Control", "no-store")
+	var bundle *sub.SubscriptionBundle
+	appendNode := r.URL.Query().Get("node_suffix") == "1"
+	if r.URL.Query().Get("preview") == "1" {
+		bundle, err = s.subSvc.BuildPreviewBySubID(cl.SubID, appendNode)
+	} else {
+		bundle, err = s.subSvc.BuildBySubID(cl.SubID, appendNode)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, proto.APIEnvelope[any]{Msg: err.Error()})
 		return
