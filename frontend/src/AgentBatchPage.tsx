@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { apiRequest, type NodeItem } from './api';
 import { canUpdateAgent, updateUnavailableReason } from './agentUpdate';
 import { useI18n } from './i18n';
+import { useWsConnected } from './wsContext';
 
 type Selection = { nodeIds: number[]; targetVersion: string };
 type Batch = { id: string; targetVersion: string; accepted: number[]; skipped: Record<number, string> };
@@ -15,10 +16,11 @@ type Attempt = { id: number; batchId: string; skipped?: string };
 export default function AgentBatchPage() {
   const { tx } = useI18n();
   const navigate = useNavigate();
+  const wsConnected = useWsConnected();
   const { data, error } = useQuery({
     queryKey: ['nodes'],
     queryFn: () => apiRequest<NodeItem[]>('/api/nodes'),
-    refetchInterval: 4000,
+    refetchInterval: wsConnected ? 30_000 : 4_000,
   });
   return (
     <div className="mcui-batch">

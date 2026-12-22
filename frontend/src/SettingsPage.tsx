@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Alert, Button, Card, Descriptions, Form, Input, Segmented, Space, Switch, Tabs, Tag, Typography, message } from 'antd';
+import { Suspense, lazy, useState } from 'react';
+import { Alert, Button, Card, Descriptions, Form, Input, Segmented, Skeleton, Space, Switch, Tabs, Tag, Typography, message } from 'antd';
 import {
   ApiOutlined,
   AuditOutlined,
@@ -21,13 +21,32 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { apiRequest, type AgentUpdateSettings, type User } from './api';
 import { useI18n, type Lang } from './i18n';
-import { APITokensAndDocsPanel, LDAPSyncPanel } from './SettingsEcosystemPanels';
-import {
-  AuditLogsPanel,
-  BackupMigrationPanel,
-  NotificationSettingsPanel,
-  SecuritySettingsPanel,
-} from './SettingsOpsPanels';
+const APITokensAndDocsPanel = lazy(() =>
+  import('./SettingsEcosystemPanels').then((m) => ({ default: m.APITokensAndDocsPanel })),
+);
+const LDAPSyncPanel = lazy(() =>
+  import('./SettingsEcosystemPanels').then((m) => ({ default: m.LDAPSyncPanel })),
+);
+const SecuritySettingsPanel = lazy(() =>
+  import('./SettingsOpsPanels').then((m) => ({ default: m.SecuritySettingsPanel })),
+);
+const NotificationSettingsPanel = lazy(() =>
+  import('./SettingsOpsPanels').then((m) => ({ default: m.NotificationSettingsPanel })),
+);
+const BackupMigrationPanel = lazy(() =>
+  import('./SettingsOpsPanels').then((m) => ({ default: m.BackupMigrationPanel })),
+);
+const AuditLogsPanel = lazy(() =>
+  import('./SettingsOpsPanels').then((m) => ({ default: m.AuditLogsPanel })),
+);
+
+function SettingsPanelFallback() {
+  return (
+    <Card className="mcui-card" size="small">
+      <Skeleton active paragraph={{ rows: 5 }} />
+    </Card>
+  );
+}
 import {
   DEFAULT_THEME_CONFIG,
   getThemePalettes,
@@ -416,7 +435,9 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
             ),
             children: (
               <Space orientation="vertical" size={16} style={{ width: '100%', maxWidth: 740 }}>
-                <SecuritySettingsPanel user={user} onUserRefresh={refreshMe} />
+                <Suspense fallback={<SettingsPanelFallback />}>
+                  <SecuritySettingsPanel user={user} onUserRefresh={refreshMe} />
+                </Suspense>
                 <Card
         className="mcui-card"
         size="small"
@@ -490,7 +511,11 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
                 <span>{tx('告警与 Bot', 'Alerts & Bot')}</span>
               </Space>
             ),
-            children: <NotificationSettingsPanel />,
+            children: (
+              <Suspense fallback={<SettingsPanelFallback />}>
+                <NotificationSettingsPanel />
+              </Suspense>
+            ),
           },
           {
             key: 'backup',
@@ -500,7 +525,11 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
                 <span>{tx('备份与迁移', 'Backup & Migration')}</span>
               </Space>
             ),
-            children: <BackupMigrationPanel />,
+            children: (
+              <Suspense fallback={<SettingsPanelFallback />}>
+                <BackupMigrationPanel />
+              </Suspense>
+            ),
           },
           {
             key: 'api',
@@ -510,7 +539,11 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
                 <span>{tx('API 与文档', 'API & OpenAPI')}</span>
               </Space>
             ),
-            children: <APITokensAndDocsPanel />,
+            children: (
+              <Suspense fallback={<SettingsPanelFallback />}>
+                <APITokensAndDocsPanel />
+              </Suspense>
+            ),
           },
           {
             key: 'ldap',
@@ -520,7 +553,11 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
                 <span>{tx('LDAP 同步', 'LDAP Sync')}</span>
               </Space>
             ),
-            children: <LDAPSyncPanel />,
+            children: (
+              <Suspense fallback={<SettingsPanelFallback />}>
+                <LDAPSyncPanel />
+              </Suspense>
+            ),
           },
           {
             key: 'audit',
@@ -530,7 +567,11 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
                 <span>{tx('审计与日志', 'Audit & Logs')}</span>
               </Space>
             ),
-            children: <AuditLogsPanel />,
+            children: (
+              <Suspense fallback={<SettingsPanelFallback />}>
+                <AuditLogsPanel />
+              </Suspense>
+            ),
           },
         ]}
       />

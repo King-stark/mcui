@@ -38,16 +38,48 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParam
 import { ApiError, apiRequest, withBasePath, type NodeItem, type User } from './api';
 import { useI18n } from './i18n';
 import BrandLogo from './BrandLogo';
-import LoginView from './LoginView';
+import { WsStatusContext } from './wsContext';
 
-const OverviewPage = lazy(() => import('./OverviewPage'));
-const AgentBatchPage = lazy(() => import('./AgentBatchPage'));
-const NodesPage = lazy(() => import('./NodesPage'));
-const InboundsPage = lazy(() => import('./InboundsPage'));
-const RoutingPage = lazy(() => import('./RoutingPage'));
-const ClientsPage = lazy(() => import('./ClientsPage'));
-const SettingsPage = lazy(() => import('./SettingsPage'));
-const CertificatesPage = lazy(() => import('./CertificatesPage'));
+const loadLoginView = () => import('./LoginView');
+const loadOverviewPage = () => import('./OverviewPage');
+const loadAgentBatchPage = () => import('./AgentBatchPage');
+const loadNodesPage = () => import('./NodesPage');
+const loadInboundsPage = () => import('./InboundsPage');
+const loadRoutingPage = () => import('./RoutingPage');
+const loadClientsPage = () => import('./ClientsPage');
+const loadSettingsPage = () => import('./SettingsPage');
+const loadCertificatesPage = () => import('./CertificatesPage');
+
+const LoginView = lazy(loadLoginView);
+const OverviewPage = lazy(loadOverviewPage);
+const AgentBatchPage = lazy(loadAgentBatchPage);
+const NodesPage = lazy(loadNodesPage);
+const InboundsPage = lazy(loadInboundsPage);
+const RoutingPage = lazy(loadRoutingPage);
+const ClientsPage = lazy(loadClientsPage);
+const SettingsPage = lazy(loadSettingsPage);
+const CertificatesPage = lazy(loadCertificatesPage);
+
+const routePrefetchers: Record<string, () => Promise<unknown>> = {
+  '/login': loadLoginView,
+  '/overview': loadOverviewPage,
+  '/nodes': loadNodesPage,
+  '/nodes/batch-update': loadAgentBatchPage,
+  '/inbounds': loadInboundsPage,
+  '/routing': loadRoutingPage,
+  '/clients': loadClientsPage,
+  '/certificates': loadCertificatesPage,
+  '/settings': loadSettingsPage,
+};
+
+function prefetchRoute(pathname: string) {
+  if (pathname === '/nodes/batch-update') {
+    void loadAgentBatchPage();
+    return;
+  }
+  const key = pathname.startsWith('/login') ? '/login' : resolveNavKey(pathname) || '/overview';
+  void routePrefetchers[key]?.();
+}
 import {
   applyThemeToDocument,
   buildAntdTheme,
@@ -218,24 +250,44 @@ export default function App() {
     if (allowPasswordAutofill) return;
 
     const selector = 'input, textarea, select';
+    const isFormField = (el: Element) =>
+      el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT';
     const markFields = (node: Node) => {
-      if (!(node instanceof Element)) return;
-      if (node.matches(selector)) node.setAttribute('data-bwignore', 'true');
-      node.querySelectorAll(selector).forEach((field) => field.setAttribute('data-bwignore', 'true'));
+      if (node.nodeType !== 1) return;
+      const el = node as Element;
+      if (el.tagName === 'SVG' || el.tagName === 'svg' || el.namespaceURI === 'http://www.w3.org/2000/svg') return;
+      if (isFormField(el)) el.setAttribute('data-bwignore', 'true');
+      if (el.childElementCount > 0) {
+        el.querySelectorAll(selector).forEach((field) => field.setAttribute('data-bwignore', 'true'));
+      }
     };
 
     markFields(document.body);
     const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => mutation.addedNodes.forEach(markFields));
+      for (let i = 0; i < mutations.length; i += 1) {
+        const added = mutations[i].addedNodes;
+        for (let j = 0; j < added.length; j += 1) {
+          markFields(added[j]);
+        }
+      }
     });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [allowPasswordAutofill]);
 
   useEffect(() => {
+    prefetchRoute(location.pathname);
     apiRequest<User>('/api/auth/me')
-      .then((u) => setUser(u))
-      .catch(() => setUser(null))
+      .then((u) => {
+        setUser(u);
+        if (location.pathname === '/' || location.pathname.startsWith('/login')) {
+          prefetchRoute(safeRedirectTarget(searchParams.get('redirect')));
+        }
+      })
+      .catch(() => {
+        setUser(null);
+        void loadLoginView();
+      })
       .finally(() => setBooting(false));
 
     const onUnauth = () => setUser(null);
@@ -331,6 +383,8 @@ export default function App() {
         label: (
           <Link
             to={item.path}
+            onMouseEnter={() => prefetchRoute(item.path)}
+            onFocus={() => prefetchRoute(item.path)}
             onClick={(e) => {
               if (!isModifiedClick(e)) e.preventDefault();
             }}
@@ -435,23 +489,33 @@ export default function App() {
           <Spin size="small" />
         </div>
       ) : !user ? (
-        <Routes>
-          <Route
-            path="/login"
-            element={
-              <LoginView
-                isDark={isDark}
-                onToggleTheme={toggleDarkMode}
-                onSuccess={(u) => {
-                  setUser(u);
-                  navigate(loginRedirectTarget, { replace: true });
-                }}
-              />
-            }
-          />
-          <Route path="*" element={<Navigate to={unauthLoginUrl} replace />} />
-        </Routes>
+        <Suspense
+          fallback={
+            <div className="mcui-boot-screen">
+              <BrandLogo size={44} shadow="0 10px 24px -8px var(--mcui-accent-shadow)" />
+              <Spin size="small" />
+            </div>
+          }
+        >
+          <Routes>
+            <Route
+              path="/login"
+              element={
+                <LoginView
+                  isDark={isDark}
+                  onToggleTheme={toggleDarkMode}
+                  onSuccess={(u) => {
+                    setUser(u);
+                    navigate(loginRedirectTarget, { replace: true });
+                  }}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to={unauthLoginUrl} replace />} />
+          </Routes>
+        </Suspense>
       ) : (
+        <WsStatusContext.Provider value={wsConnected}>
         <Layout style={{ minHeight: '100vh', background: 'var(--mcui-bg)' }}>
           {!isMobile && (
             <Layout.Sider
@@ -640,6 +704,7 @@ export default function App() {
             </Layout.Content>
           </Layout>
         </Layout>
+        </WsStatusContext.Provider>
       )}
     </ConfigProvider>
   );

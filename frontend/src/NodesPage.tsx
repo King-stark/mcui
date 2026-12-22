@@ -51,6 +51,7 @@ import CoreSlotCard from './CoreSlotCard';
 import { NodeCoreSummary } from './CoreWidgets';
 import { getCoreDescriptor, getInstalledCores, sortNodeCores } from './cores';
 import { useI18n } from './i18n';
+import { useWsConnected } from './wsContext';
 
 type StatusFilter = 'all' | 'online' | 'offline';
 type AgentServiceMode = 'default' | 'custom';
@@ -95,6 +96,7 @@ function isNodeDeployed(node?: NodeItem | null): boolean {
 export default function NodesPage() {
   const { tx } = useI18n();
   const qc = useQueryClient();
+  const wsConnected = useWsConnected();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { nodeId } = useParams<{ nodeId?: string }>();
@@ -152,7 +154,7 @@ export default function NodesPage() {
   const { data: nodes = [], isLoading } = useQuery({
     queryKey: ['nodes'],
     queryFn: () => apiRequest<NodeItem[]>('/api/nodes'),
-    refetchInterval: 4000,
+    refetchInterval: wsConnected ? 30_000 : 4_000,
   });
 
   const activeNode = useMemo(

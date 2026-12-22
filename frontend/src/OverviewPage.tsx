@@ -25,6 +25,7 @@ import {
 import { NodeCoreSummary } from './CoreWidgets';
 import { compareCoreType, getCoreDescriptor, isCoreAwaitingConfig } from './cores';
 import { useI18n } from './i18n';
+import { useWsConnected } from './wsContext';
 
 function resourceStrokeColor(percent: number, baseColor: string): string {
   if (percent >= 85) return 'var(--mcui-danger)';
@@ -47,6 +48,7 @@ function formatAxisBytes(value: number): string {
 export default function OverviewPage() {
   const { tx } = useI18n();
   const navigate = useNavigate();
+  const wsConnected = useWsConnected();
   const [analyticsRange, setAnalyticsRange] = useState<'24h' | '7d' | '30d'>('24h');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
@@ -65,7 +67,7 @@ export default function OverviewPage() {
   const { data: nodes = [], isLoading } = useQuery({
     queryKey: ['nodes'],
     queryFn: () => apiRequest<NodeItem[]>('/api/nodes'),
-    refetchInterval: 5000,
+    refetchInterval: wsConnected ? 30_000 : 5_000,
   });
 
   const installedCoreSummary = useMemo(() => {

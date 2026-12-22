@@ -3,6 +3,7 @@ package server_test
 import (
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -461,6 +462,62 @@ func TestSPARoutingFallbackAndBoundaries(t *testing.T) {
 		}
 		if ct := strings.ToLower(rec.Header().Get("Content-Type")); !strings.Contains(ct, icon.wantCTPart) {
 			t.Fatalf("GET %s Content-Type = %q, want substring %q", icon.path, ct, icon.wantCTPart)
+		}
+		etag := rec.Header().Get("ETag")
+		if etag == "" {
+			t.Fatalf("GET %s missing ETag header", icon.path)
+		}
+		notModReq := httptest.NewRequest(http.MethodGet, icon.path, nil)
+		notModReq.Header.Set("If-None-Match", etag)
+		notModRec := httptest.NewRecorder()
+		handler.ServeHTTP(notModRec, notModReq)
+		if notModRec.Code != http.StatusNotModified {
+			t.Fatalf("GET %s with matching ETag status = %d, want 304", icon.path, notModRec.Code)
+		}
+	}
+
+	if entries, err := fs.ReadDir(dist.Assets, "assets"); err == nil {
+		var jsAsset string
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".js") {
+				jsAsset = "assets/" + entry.Name()
+				if info, ierr := entry.Info(); ierr == nil && info.Size() >= 1024 {
+					break
+				}
+			}
+		}
+		if jsAsset != "" {
+			rawAsset, _ := fs.ReadFile(dist.Assets, jsAsset)
+			gzReq := httptest.NewRequest(http.MethodGet, "/"+jsAsset, nil)
+			gzReq.Header.Set("Accept-Encoding", "gzip, br")
+			gzRec := httptest.NewRecorder()
+			handler.ServeHTTP(gzRec, gzReq)
+			if gzRec.Code != http.StatusOK {
+				t.Fatalf("GET /%s gzip status = %d, want 200", jsAsset, gzRec.Code)
+			}
+			if gzRec.Header().Get("Content-Encoding") != "gzip" {
+				t.Fatalf("GET /%s Content-Encoding = %q, want gzip", jsAsset, gzRec.Header().Get("Content-Encoding"))
+			}
+			if !strings.Contains(gzRec.Header().Get("Vary"), "Accept-Encoding") {
+				t.Fatalf("GET /%s missing Vary: Accept-Encoding", jsAsset)
+			}
+			gr, gerr := gzip.NewReader(bytes.NewReader(gzRec.Body.Bytes()))
+			if gerr != nil {
+				t.Fatalf("gzip.NewReader(%s): %v", jsAsset, gerr)
+			}
+			decoded, derr := io.ReadAll(gr)
+			_ = gr.Close()
+			if derr != nil || !bytes.Equal(decoded, rawAsset) {
+				t.Fatalf("GET /%s decoded gzip body did not match raw asset", jsAsset)
+			}
+
+			plainReq := httptest.NewRequest(http.MethodGet, "/"+jsAsset, nil)
+			plainReq.Header.Set("Accept-Encoding", "gzip;q=0")
+			plainRec := httptest.NewRecorder()
+			handler.ServeHTTP(plainRec, plainReq)
+			if plainRec.Header().Get("Content-Encoding") != "" {
+				t.Fatalf("GET /%s with gzip;q=0 returned Content-Encoding = %q", jsAsset, plainRec.Header().Get("Content-Encoding"))
+			}
 		}
 	}
 

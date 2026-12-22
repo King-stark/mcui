@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, Empty, Modal, Select, Space, Spin, Tag, Typography } from 'antd';
+import { Button, Card, Empty, Modal, Select, Skeleton, Space, Spin, Tag, Typography } from 'antd';
 import { ClusterOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest, type CoreType, type NodeItem } from './api';
 import { getCoreDescriptor, getInstalledCores } from './cores';
 import { useI18n } from './i18n';
-import XrayRoutingPage from './XrayRoutingPage';
-import SingboxRoutingPage from './SingboxRoutingPage';
+
+const XrayRoutingPage = lazy(() => import('./XrayRoutingPage'));
+const SingboxRoutingPage = lazy(() => import('./SingboxRoutingPage'));
 
 export type RoutingCoreType = 'xray' | 'sing-box';
 
@@ -325,23 +326,33 @@ export default function RoutingPage({ onDirtyChange }: { onDirtyChange?: (dirty:
     );
   }
 
-  return selectedCore === 'sing-box' ? (
-    <SingboxRoutingPage
-      key={`sing-box-${selectedNodeId}`}
-      nodeId={selectedNodeId}
-      nodes={nodes}
-      nodesLoading={nodesLoading}
-      selectors={selectors}
-      onDirtyChange={setDirty}
-    />
-  ) : (
-    <XrayRoutingPage
-      key={`xray-${selectedNodeId}`}
-      nodeId={selectedNodeId}
-      nodes={nodes}
-      nodesLoading={nodesLoading}
-      selectors={selectors}
-      onDirtyChange={setDirty}
-    />
+  return (
+    <Suspense
+      fallback={
+        <Card className="mcui-card" size="small">
+          <Skeleton active paragraph={{ rows: 8 }} />
+        </Card>
+      }
+    >
+      {selectedCore === 'sing-box' ? (
+        <SingboxRoutingPage
+          key={`sing-box-${selectedNodeId}`}
+          nodeId={selectedNodeId}
+          nodes={nodes}
+          nodesLoading={nodesLoading}
+          selectors={selectors}
+          onDirtyChange={setDirty}
+        />
+      ) : (
+        <XrayRoutingPage
+          key={`xray-${selectedNodeId}`}
+          nodeId={selectedNodeId}
+          nodes={nodes}
+          nodesLoading={nodesLoading}
+          selectors={selectors}
+          onDirtyChange={setDirty}
+        />
+      )}
+    </Suspense>
   );
 }

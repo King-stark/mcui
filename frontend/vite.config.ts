@@ -7,6 +7,26 @@ export default defineConfig({
   build: {
     outDir: '../internal/master/dist',
     emptyOutDir: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/react-router')) {
+            return 'react-vendor';
+          }
+          if (id.includes('/@tanstack/react-query/')) {
+            return 'query-vendor';
+          }
+          if (id.includes('/dayjs/')) {
+            return 'dayjs-vendor';
+          }
+          if (id.includes('/qrcode.react/')) {
+            return 'qrcode-vendor';
+          }
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port: 5173,

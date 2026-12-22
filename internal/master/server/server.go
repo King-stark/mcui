@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -2521,8 +2523,110 @@ func (s *Server) allowAgentRequest(key string, limitPerMin int, now time.Time) b
 	return true
 }
 
+type cachedStaticAsset struct {
+	etag        string
+	contentType string
+	gzipped     []byte
+}
+
+func isStaticIcon(cleanPath string) bool {
+	return cleanPath == "favicon.svg" || cleanPath == "favicon.ico" || cleanPath == "apple-touch-icon.png"
+}
+
+func isCompressibleAsset(cleanPath string) bool {
+	if !strings.HasPrefix(cleanPath, "assets/") && cleanPath != "favicon.svg" {
+		return false
+	}
+	switch strings.ToLower(path.Ext(cleanPath)) {
+	case ".js", ".mjs", ".css", ".svg", ".json", ".map":
+		return true
+	default:
+		return false
+	}
+}
+
+func acceptsGzip(header string) bool {
+	for _, part := range strings.Split(header, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		name, params, hasParams := strings.Cut(part, ";")
+		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
+			continue
+		}
+		if !hasParams {
+			return true
+		}
+		q := 1.0
+		for _, param := range strings.Split(params, ";") {
+			k, v, ok := strings.Cut(strings.TrimSpace(param), "=")
+			if !ok || !strings.EqualFold(strings.TrimSpace(k), "q") {
+				continue
+			}
+			parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			if err != nil {
+				q = 0
+				break
+			}
+			q = parsed
+		}
+		return q > 0
+	}
+	return false
+}
+
+func etagMatches(header, etag string) bool {
+	if header == "" || etag == "" {
+		return false
+	}
+	for _, candidate := range strings.Split(header, ",") {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "*" {
+			return true
+		}
+		candidate = strings.TrimPrefix(candidate, "W/")
+		if candidate == etag {
+			return true
+		}
+	}
+	return false
+}
+
+func loadCachedAsset(cache *sync.Map, cleanPath string) (*cachedStaticAsset, bool) {
+	if v, ok := cache.Load(cleanPath); ok {
+		if entry, ok := v.(*cachedStaticAsset); ok {
+			return entry, true
+		}
+	}
+	raw, err := fs.ReadFile(dist.Assets, cleanPath)
+	if err != nil {
+		return nil, false
+	}
+	sum := sha256.Sum256(raw)
+	ct := mime.TypeByExtension(path.Ext(cleanPath))
+	if ct == "" {
+		ct = http.DetectContentType(raw)
+	}
+	entry := &cachedStaticAsset{
+		etag:        `"` + hex.EncodeToString(sum[:16]) + `"`,
+		contentType: ct,
+	}
+	if isCompressibleAsset(cleanPath) && len(raw) >= 512 {
+		var buf bytes.Buffer
+		if gz, err := gzip.NewWriterLevel(&buf, gzip.BestCompression); err == nil {
+			if _, werr := gz.Write(raw); werr == nil && gz.Close() == nil && buf.Len() < len(raw) {
+				entry.gzipped = buf.Bytes()
+			}
+		}
+	}
+	actual, _ := cache.LoadOrStore(cleanPath, entry)
+	return actual.(*cachedStaticAsset), true
+}
+
 func (s *Server) spaHandler() http.Handler {
 	fileServer := http.FileServer(http.FS(dist.Assets))
+	var assetCache sync.Map
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api" {
 			writeJSON(w, http.StatusNotFound, proto.APIEnvelope[any]{Msg: "endpoint not found"})
@@ -2543,10 +2647,35 @@ func (s *Server) spaHandler() http.Handler {
 		}
 		if cleanPath != "index.html" {
 			if f, err := fs.Stat(dist.Assets, cleanPath); err == nil && !f.IsDir() {
-				if strings.HasPrefix(cleanPath, "assets/") {
+				isAsset := strings.HasPrefix(cleanPath, "assets/")
+				isIcon := isStaticIcon(cleanPath)
+				if isAsset {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-				} else if cleanPath == "favicon.svg" || cleanPath == "favicon.ico" || cleanPath == "apple-touch-icon.png" {
+				} else if isIcon {
 					w.Header().Set("Cache-Control", "public, max-age=86400")
+				}
+				if isAsset || isIcon {
+					if entry, ok := loadCachedAsset(&assetCache, cleanPath); ok {
+						w.Header().Set("ETag", entry.etag)
+						if etagMatches(r.Header.Get("If-None-Match"), entry.etag) {
+							w.WriteHeader(http.StatusNotModified)
+							return
+						}
+						if len(entry.gzipped) > 0 {
+							w.Header().Add("Vary", "Accept-Encoding")
+							if r.Header.Get("Range") == "" && acceptsGzip(r.Header.Get("Accept-Encoding")) {
+								w.Header().Set("Content-Type", entry.contentType)
+								w.Header().Set("Content-Encoding", "gzip")
+								w.Header().Set("Content-Length", strconv.Itoa(len(entry.gzipped)))
+								if r.Method == http.MethodHead {
+									w.WriteHeader(http.StatusOK)
+									return
+								}
+								_, _ = w.Write(entry.gzipped)
+								return
+							}
+						}
+					}
 				}
 				fileServer.ServeHTTP(w, r)
 				return
