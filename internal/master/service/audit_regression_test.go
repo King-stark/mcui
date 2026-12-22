@@ -103,10 +103,12 @@ func TestUpdateNodeAndInboundPreserveConcurrentChanges(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
+	publicHost := "b.example.com"
+	remark := "updated"
 	updatedNode, err := nodes.UpdateNode(created.Node.ID, service.UpdateNodeInput{
 		Name:       "node-a-renamed",
-		PublicHost: "b.example.com",
-		Remark:     "updated",
+		PublicHost: &publicHost,
+		Remark:     &remark,
 	})
 	if err != nil {
 		t.Fatal(err)

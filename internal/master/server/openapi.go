@@ -178,11 +178,20 @@ func buildOpenAPISpec() map[string]any {
 				"NodeInput": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"name":         map[string]any{"type": "string"},
-						"publicHost":   map[string]any{"type": "string"},
-						"agentService": map[string]any{"type": "string", "description": "Optional Agent service name for multi-Agent hosts. Empty or 'mcui-agent' uses the default service; custom names must use the 'mcui-agent-' prefix followed by 1-36 lowercase letters, digits, hyphens, or underscores."},
-						"remark":       map[string]any{"type": "string"},
-						"enabled":      map[string]any{"type": "boolean"},
+						"name":                 map[string]any{"type": "string"},
+						"publicHost":           map[string]any{"type": "string", "description": "Optional on PUT; omit to preserve existing value, pass empty string to clear."},
+						"agentService":         map[string]any{"type": "string", "description": "Optional Agent service name for multi-Agent hosts. Empty or 'mcui-agent' uses the default service; custom names must use the 'mcui-agent-' prefix followed by 1-36 lowercase letters, digits, hyphens, or underscores. Omit on PUT to preserve existing value."},
+						"expectedAgentService": map[string]any{"type": "string", "description": "Optional compare-and-swap guard used when agentService is set; returns 409 Conflict if the current value differs."},
+						"remark":               map[string]any{"type": "string", "description": "Optional on PUT; omit to preserve existing value, pass empty string to clear."},
+						"enabled":              map[string]any{"type": "boolean"},
+					},
+				},
+				"NodeAgentServiceInput": map[string]any{
+					"type":     "object",
+					"required": []string{"agentService"},
+					"properties": map[string]any{
+						"agentService":         map[string]any{"type": "string", "description": "Empty or 'mcui-agent' resets to the default service; custom names must start with 'mcui-agent-' followed by 1-36 lowercase letters, digits, hyphens, or underscores."},
+						"expectedAgentService": map[string]any{"type": "string", "description": "Optional compare-and-swap guard; normalized identically to agentService. Returns 409 Conflict with the latest node in obj when mismatched."},
 					},
 				},
 				"InboundInput": map[string]any{
@@ -382,8 +391,11 @@ func buildOpenAPISpec() map[string]any {
 			},
 			"/api/nodes/{id}": map[string]any{
 				"get":    makeOp(opOpts{summary: "Get node details", tag: "Nodes", scope: "monitor", params: []map[string]any{idParam}}),
-				"put":    makeOp(opOpts{summary: "Update node metadata", tag: "Nodes", scope: "admin", bodyRef: "NodeInput", params: []map[string]any{idParam}}),
+				"put":    makeOp(opOpts{summary: "Partially update node metadata (omitted fields are preserved)", tag: "Nodes", scope: "admin", bodyRef: "NodeInput", params: []map[string]any{idParam}, extraStatus: map[string]any{"409": map[string]any{"description": "expectedAgentService conflict; obj contains the latest node when available"}}}),
 				"delete": makeOp(opOpts{summary: "Delete node", tag: "Nodes", scope: "admin", params: []map[string]any{idParam}}),
+			},
+			"/api/nodes/{id}/agent-service": map[string]any{
+				"patch": makeOp(opOpts{summary: "Atomically update node Agent service name with optional CAS guard", tag: "Nodes", scope: "admin", bodyRef: "NodeAgentServiceInput", params: []map[string]any{idParam}, extraStatus: map[string]any{"409": map[string]any{"description": "Concurrent agentService modification; obj contains the latest node when available"}}}),
 			},
 			"/api/nodes/{id}/enroll-token": map[string]any{
 				"post": makeOp(opOpts{summary: "Rotate node enrollment token", tag: "Nodes", scope: "admin", params: []map[string]any{idParam}}),

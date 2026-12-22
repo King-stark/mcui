@@ -46,7 +46,10 @@ const (
 	CustomAgentServicePrefix = "mcui-agent-"
 )
 
-var agentServiceSuffixRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,35}$`)
+var (
+	agentServiceSuffixRE    = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,35}$`)
+	ErrAgentServiceConflict = errors.New("agent service name was modified by another request; please refresh and try again")
+)
 
 // NormalizeAgentService validates and normalizes an Agent service name.
 // Empty string or "mcui-agent" normalizes to "" (meaning the default service).
@@ -75,11 +78,12 @@ type CreateNodeInput struct {
 }
 
 type UpdateNodeInput struct {
-	Name         string  `json:"name"`
-	PublicHost   string  `json:"publicHost"`
-	AgentService *string `json:"agentService,omitempty"`
-	Remark       string  `json:"remark"`
-	Enabled      *bool   `json:"enabled,omitempty"`
+	Name                 string  `json:"name"`
+	PublicHost           *string `json:"publicHost,omitempty"`
+	AgentService         *string `json:"agentService,omitempty"`
+	ExpectedAgentService *string `json:"expectedAgentService,omitempty"`
+	Remark               *string `json:"remark,omitempty"`
+	Enabled              *bool   `json:"enabled,omitempty"`
 }
 
 type NodeWithEnroll struct {
@@ -137,34 +141,77 @@ func (s *NodeService) RotateEnrollToken(nodeID uint, ttl time.Duration) (string,
 }
 
 func (s *NodeService) UpdateNode(nodeID uint, in UpdateNodeInput) (*model.Node, error) {
-	var existing model.Node
-	if err := s.db.Select("id").First(&existing, nodeID).Error; err != nil {
-		return nil, err
-	}
-	updates := map[string]any{
-		"public_host": strings.TrimSpace(in.PublicHost),
-		"remark":      strings.TrimSpace(in.Remark),
-	}
+	updates := map[string]any{}
 	if name := strings.TrimSpace(in.Name); name != "" {
 		updates["name"] = name
 	}
+	if in.PublicHost != nil {
+		updates["public_host"] = strings.TrimSpace(*in.PublicHost)
+	}
+	if in.Remark != nil {
+		updates["remark"] = strings.TrimSpace(*in.Remark)
+	}
+	var expectedAgentService *string
 	if in.AgentService != nil {
 		agentService, err := NormalizeAgentService(*in.AgentService)
 		if err != nil {
 			return nil, err
 		}
 		updates["agent_service"] = agentService
+		if in.ExpectedAgentService != nil {
+			expected, err := NormalizeAgentService(*in.ExpectedAgentService)
+			if err != nil {
+				return nil, fmt.Errorf("expected agent service: %w", err)
+			}
+			expectedAgentService = &expected
+		}
 	}
 	if in.Enabled != nil {
 		updates["enabled"] = *in.Enabled
-		if !*in.Enabled && s.tunnels != nil {
-			s.tunnels.Disconnect(nodeID)
+	}
+	if len(updates) == 0 {
+		return s.GetNode(nodeID)
+	}
+	updates["updated_at"] = time.Now().UnixMilli()
+
+	q := s.db.Model(&model.Node{}).Where("id = ?", nodeID)
+	if expectedAgentService != nil {
+		q = q.Where("COALESCE(agent_service, '') = ?", *expectedAgentService)
+	}
+	res := q.Updates(updates)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		var existing model.Node
+		if err := s.db.Select("id").First(&existing, nodeID).Error; err != nil {
+			return nil, err
+		}
+		if expectedAgentService != nil {
+			return nil, ErrAgentServiceConflict
 		}
 	}
-	if err := s.db.Model(&model.Node{}).Where("id = ?", nodeID).Updates(updates).Error; err != nil {
+	if in.Enabled != nil && !*in.Enabled && s.tunnels != nil {
+		s.tunnels.Disconnect(nodeID)
+	}
+	updated, err := s.GetNode(nodeID)
+	if err != nil {
 		return nil, err
 	}
-	return s.GetNode(nodeID)
+	if s.wsHub != nil {
+		s.wsHub.Broadcast("node.updated", updated)
+	}
+	return updated, nil
+}
+
+// SetAgentService atomically updates only the node's persisted agent_service column.
+// When expectedAgentService is non-nil, the update succeeds only if the current value matches
+// after normalization; otherwise ErrAgentServiceConflict is returned.
+func (s *NodeService) SetAgentService(nodeID uint, agentService string, expectedAgentService *string) (*model.Node, error) {
+	return s.UpdateNode(nodeID, UpdateNodeInput{
+		AgentService:         &agentService,
+		ExpectedAgentService: expectedAgentService,
+	})
 }
 
 func (s *NodeService) DeleteNode(nodeID uint) error {

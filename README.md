@@ -26,7 +26,7 @@
 - **Agent 被控节点**：
   - **`systemd` 发行版**（自动托管 `mcui-agent.service`）：Debian（11 / 12 / 13 等）、Ubuntu（20.04 / 22.04 / 24.04 等）、RHEL 系（CentOS / AlmaLinux / Rocky Linux / Fedora）、Arch Linux、openSUSE 等。
   - **`OpenRC` 发行版**（自动托管 `/etc/init.d/mcui-agent`）：Alpine Linux（兼容 BusyBox `wget`，缺失根证书时自动尝试安装 `ca-certificates`，并使用 `supervise-daemon` 守护）。
-  - **一机多 Agent**：添加或编辑节点时可填写「Agent 服务名后缀」（自动添加固定前缀 `mcui-agent-` 并持久化保存），通过 `--service mcui-agent-<后缀>` 在同一台主机上按服务名隔离二进制、配置、数据目录、系统服务与 Hysteria 2 端口跳跃规则。
+  - **一机多 Agent**：可在「添加节点」的「高级选项」中填写，或直接在「Agent 操作命令」弹窗中配置「Agent 服务名后缀」（自动添加固定前缀 `mcui-agent-` 并持久化保存），通过 `--service mcui-agent-<后缀>` 在同一台主机上按服务名隔离二进制、配置、数据目录、系统服务与 Hysteria 2 端口跳跃规则。
   - **无 `systemd` / `OpenRC` 环境**（如容器或其它 init 系统）：安装脚本仍可下载二进制并生成 `/etc/mcui-agent/agent.json`，需自行托管启动。
   - **节点依赖**：需 `root` 权限及 `curl` 或 `wget`；通过 HTTPS 连接主控、探测公网 IP 或远程下发内核时需具备可用根证书（`ca-certificates`）。
 

@@ -638,6 +638,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/nodes", s.requireAdmin(s.handleCreateNode))
 	mux.HandleFunc("GET /api/nodes/{id}", s.requireScope(service.TokenScopeMonitor, s.handleGetNode))
 	mux.HandleFunc("PUT /api/nodes/{id}", s.requireAdmin(s.handleUpdateNode))
+	mux.HandleFunc("PATCH /api/nodes/{id}/agent-service", s.requireAdmin(s.handleSetNodeAgentService))
 	mux.HandleFunc("DELETE /api/nodes/{id}", s.requireAdmin(s.handleDeleteNode))
 	mux.HandleFunc("POST /api/nodes/{id}/enroll-token", s.requireAdmin(s.handleRotateEnrollToken))
 	mux.HandleFunc("POST /api/nodes/{id}/reconcile", s.requireAdmin(s.handleReconcileNode))
@@ -1176,11 +1177,55 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request, user *
 	node, err := s.nodeSvc.UpdateNode(id, in)
 	if err != nil {
 		s.auditSvc.Record(user.Username, s.clientIP(r), "node.update", fmt.Sprintf("node#%d", id), err.Error(), false)
-		writeGormErr(w, err)
+		s.writeNodeMutationErr(w, id, err)
 		return
 	}
 	s.auditSvc.Record(user.Username, s.clientIP(r), "node.update", node.Name, fmt.Sprintf("nodeId=%d", node.ID), true)
 	writeJSON(w, http.StatusOK, proto.APIEnvelope[*model.Node]{Success: true, Obj: node})
+}
+
+func (s *Server) handleSetNodeAgentService(w http.ResponseWriter, r *http.Request, user *model.User) {
+	id, ok := parseUintParam(w, r, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		AgentService         *string `json:"agentService"`
+		ExpectedAgentService *string `json:"expectedAgentService,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: err.Error()})
+		return
+	}
+	if in.AgentService == nil {
+		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: "agentService is required"})
+		return
+	}
+	node, err := s.nodeSvc.SetAgentService(id, *in.AgentService, in.ExpectedAgentService)
+	if err != nil {
+		s.auditSvc.Record(user.Username, s.clientIP(r), "node.agent_service", fmt.Sprintf("node#%d", id), err.Error(), false)
+		s.writeNodeMutationErr(w, id, err)
+		return
+	}
+	svcLabel := node.AgentService
+	if svcLabel == "" {
+		svcLabel = service.DefaultAgentService
+	}
+	s.auditSvc.Record(user.Username, s.clientIP(r), "node.agent_service", node.Name, fmt.Sprintf("nodeId=%d service=%s", node.ID, svcLabel), true)
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[*model.Node]{Success: true, Obj: node})
+}
+
+func (s *Server) writeNodeMutationErr(w http.ResponseWriter, nodeID uint, err error) {
+	if errors.Is(err, service.ErrAgentServiceConflict) {
+		latest, getErr := s.nodeSvc.GetNode(nodeID)
+		if getErr == nil {
+			writeJSON(w, http.StatusConflict, proto.APIEnvelope[*model.Node]{Msg: err.Error(), Obj: latest})
+			return
+		}
+		writeJSON(w, http.StatusConflict, proto.APIEnvelope[any]{Msg: err.Error()})
+		return
+	}
+	writeGormErr(w, err)
 }
 
 func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request, user *model.User) {

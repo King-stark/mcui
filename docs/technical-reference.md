@@ -316,7 +316,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
   wget -qO- https://面板域名/install-agent.sh | sh -s -- install --token 注册令牌
   ```
 - **一次性注册令牌**：有效期为 24 小时。在面板重新打开节点的「操作命令」弹窗会轮换新令牌，并使此前未使用的旧令牌失效。
-- **安装路径与防覆盖保护**：默认服务名为 `mcui-agent`，可通过 `--service <名称>`（或环境变量 `MCUI_AGENT_SERVICE`）指定自定义实例名；为避免与其他系统服务冲突，自定义名称必须以固定前缀 `mcui-agent-` 开头，后缀为 1–36 位小写字母、数字、`-` 或 `_`（且以字母或数字开头）。节点服务名会在 Master 数据库中持久化保存（`agentService`），后续打开「操作命令」弹窗会自动在 `install` / `update` / `uninstall` 中附加对应的 `--service` 参数：
+- **安装路径与防覆盖保护**：默认服务名为 `mcui-agent`，可通过 `--service <名称>`（或环境变量 `MCUI_AGENT_SERVICE`）指定自定义实例名；为避免与其他系统服务冲突，自定义名称必须以固定前缀 `mcui-agent-` 开头，后缀为 1–36 位小写字母、数字、`-` 或 `_`（且以字母或数字开头）。节点服务名可在「添加节点 → 高级选项」中预设，或直接在「Agent 操作命令」弹窗内配置并持久化保存（`agentService`）：未部署节点可直接切换默认/自定义并保存（不丢失当前已生成的安装令牌）；已部署节点默认只读展示，需点击「更改」解锁内联编辑。保存后「操作命令」弹窗会自动在 `install` / `update` / `uninstall` 中附加对应的 `--service` 参数：
 
   | 项目 | 默认（`mcui-agent`） | 自定义（`mcui-agent-<后缀>`） |
   | --- | --- | --- |
@@ -329,7 +329,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 
   - 目标配置文件已存在时，`install` 会拒绝覆盖，需改用 `update`、先 `uninstall`，或更换不同的 `--service mcui-agent-<后缀>`。
   - 每个实例独立保存二进制文件，面板「一键更新 Agent」或 `uninstall` 仅影响对应实例，不会覆盖或误删同机其他 Agent 实例。
-  - **编辑节点服务名提示**：在面板中修改节点的「Agent 服务名后缀」仅更新主控记录与生成的操作命令，不会自动重命名节点服务器上已经安装的服务。
+  - **并发安全与修改提示**：在「Agent 操作命令」弹窗（或从节点详情抽屉的「Agent 服务名 → 更改」进入）修改服务名仅调用 `PATCH /api/nodes/{id}/agent-service` 更新 `agent_service` 字段并携带 `expectedAgentService` 进行原子比对（冲突时返回 `409 Conflict` 与最新节点状态，防止多用户并发覆盖），同时不重命名节点服务器上已经安装的服务；「编辑节点」仅管理节点名称、连接地址和备注，按变更字段局部提交 `PUT /api/nodes/{id}`，不会覆盖服务名或未编辑字段。
 - **一机多 Agent 宿主机资源注意事项**：
   - **Hysteria 2 端口跳跃规则隔离**：默认数据目录（`/var/lib/mcui-agent`）继续使用 nftables 表 `inet mcui_hysteria_hop` 与 iptables/ip6tables 链 `MCUI_HYSTERIA_HOP`；其他数据目录会自动按路径哈希派生独立表/链名（如 `mcui_hysteria_hop_<hash>` / `MCUI_HYSTERIA_HOP_<HASH>`），多实例启停或同步不会互相清空规则。
   - **端口与网络栈**：同机多 Agent 需自行规划互不重叠的代理入站端口与 Hysteria 2 `hopPorts` 范围；ACME HTTP-01 校验仅临时监听 `:80`，多个实例无法同时占用 `:80`（端口被占用时会安全降级返回 `Listening: false`）；运行多个 `tsubasa-tun` 实例时需避开重叠端口与 TUN 网段，并注意停止时 `SIGTERM` 会回滚宿主机 `ip_forward` 与网关 NAT 规则。

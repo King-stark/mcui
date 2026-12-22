@@ -860,3 +860,114 @@ func TestSubscriptionHeaderNegotiationAndCustomSubPath(t *testing.T) {
 		}
 	}
 }
+
+func TestPatchNodeAgentService_ConflictAndPartialUpdate(t *testing.T) {
+	t.Setenv("MCUI_ADMIN_USER", "admin")
+	t.Setenv("MCUI_ADMIN_PASS", "test-pass-1234")
+	gdb, err := db.Open(filepath.Join(t.TempDir(), "mcui.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := gdb.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	srv, err := server.New(gdb, tunnel.NewManager(), hub.New(), server.Config{BinDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	handler := srv.Handler()
+
+	doAdmin := func(method, target, token string, body any) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		if body != nil {
+			_ = json.NewEncoder(&buf).Encode(body)
+		}
+		req := httptest.NewRequest(method, target, &buf)
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	loginRec := doAdmin(http.MethodPost, "/api/auth/login", "", map[string]string{
+		"username": "admin", "password": "test-pass-1234",
+	})
+	if loginRec.Code != http.StatusOK {
+		t.Fatalf("login HTTP %d: %s", loginRec.Code, loginRec.Body.String())
+	}
+	var loginEnv proto.APIEnvelope[map[string]any]
+	_ = json.NewDecoder(loginRec.Body).Decode(&loginEnv)
+	token, _ := loginEnv.Obj["token"].(string)
+
+	nodeRec := doAdmin(http.MethodPost, "/api/nodes", token, map[string]string{
+		"name": "multi-host", "publicHost": "m.example.com", "remark": "rack-1",
+	})
+	if nodeRec.Code != http.StatusCreated {
+		t.Fatalf("create node HTTP %d: %s", nodeRec.Code, nodeRec.Body.String())
+	}
+	var created proto.APIEnvelope[service.NodeWithEnroll]
+	_ = json.NewDecoder(nodeRec.Body).Decode(&created)
+	id := created.Obj.Node.ID
+
+	// Missing agentService is rejected with 400.
+	if rec := doAdmin(http.MethodPatch, fmt.Sprintf("/api/nodes/%d/agent-service", id), token, map[string]string{}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing agentService HTTP %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+
+	// Non-existent node returns 404.
+	if rec := doAdmin(http.MethodPatch, "/api/nodes/99999/agent-service", token, map[string]string{"agentService": "mcui-agent-a"}); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing node HTTP %d, want 404: %s", rec.Code, rec.Body.String())
+	}
+
+	// Admin A patches agentService with matching expectedAgentService "".
+	recA := doAdmin(http.MethodPatch, fmt.Sprintf("/api/nodes/%d/agent-service", id), token, map[string]string{
+		"agentService":         "mcui-agent-node2",
+		"expectedAgentService": "",
+	})
+	if recA.Code != http.StatusOK {
+		t.Fatalf("PATCH agent-service HTTP %d: %s", recA.Code, recA.Body.String())
+	}
+	var envA proto.APIEnvelope[model.Node]
+	_ = json.NewDecoder(recA.Body).Decode(&envA)
+	if envA.Obj.AgentService != "mcui-agent-node2" || envA.Obj.PublicHost != "m.example.com" || envA.Obj.Remark != "rack-1" {
+		t.Fatalf("unexpected node after PATCH: %+v", envA.Obj)
+	}
+
+	// Admin B submits stale expectedAgentService "" and receives 409 Conflict with latest node.
+	recB := doAdmin(http.MethodPatch, fmt.Sprintf("/api/nodes/%d/agent-service", id), token, map[string]string{
+		"agentService":         "mcui-agent-node3",
+		"expectedAgentService": "",
+	})
+	if recB.Code != http.StatusConflict {
+		t.Fatalf("stale PATCH HTTP %d, want 409: %s", recB.Code, recB.Body.String())
+	}
+	var envB proto.APIEnvelope[model.Node]
+	_ = json.NewDecoder(recB.Body).Decode(&envB)
+	if envB.Obj.AgentService != "mcui-agent-node2" {
+		t.Fatalf("409 payload agentService = %q, want mcui-agent-node2", envB.Obj.AgentService)
+	}
+
+	// Partial PUT /api/nodes/{id} preserves omitted publicHost, remark, and agentService.
+	putRec := doAdmin(http.MethodPut, fmt.Sprintf("/api/nodes/%d", id), token, map[string]string{
+		"name": "multi-host-renamed",
+	})
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("partial PUT HTTP %d: %s", putRec.Code, putRec.Body.String())
+	}
+	var putEnv proto.APIEnvelope[model.Node]
+	_ = json.NewDecoder(putRec.Body).Decode(&putEnv)
+	if putEnv.Obj.Name != "multi-host-renamed" || putEnv.Obj.PublicHost != "m.example.com" || putEnv.Obj.Remark != "rack-1" || putEnv.Obj.AgentService != "mcui-agent-node2" {
+		t.Fatalf("partial PUT overwrote omitted fields: %+v", putEnv.Obj)
+	}
+
+	// Verify node.agent_service audit log exists.
+	auditRec := doAdmin(http.MethodGet, "/api/audit-logs?action=node.agent_service&limit=10", token, nil)
+	if auditRec.Code != http.StatusOK || !strings.Contains(auditRec.Body.String(), "node.agent_service") {
+		t.Fatalf("expected node.agent_service audit log, got HTTP %d: %s", auditRec.Code, auditRec.Body.String())
+	}
+}

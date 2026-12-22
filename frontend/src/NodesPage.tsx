@@ -4,6 +4,7 @@ import {
   Badge,
   Button,
   Card,
+  Collapse,
   Descriptions,
   Drawer,
   Empty,
@@ -34,6 +35,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
+  ApiError,
   apiRequest,
   copyToClipboard,
   formatBytes,
@@ -50,6 +52,7 @@ import { getCoreDescriptor, getInstalledCores, sortNodeCores } from './cores';
 import { useI18n } from './i18n';
 
 type StatusFilter = 'all' | 'online' | 'offline';
+type AgentServiceMode = 'default' | 'custom';
 
 const DEFAULT_AGENT_SERVICE = 'mcui-agent';
 const CUSTOM_AGENT_SERVICE_PREFIX = 'mcui-agent-';
@@ -66,6 +69,28 @@ function toFullAgentService(suffix?: string): string {
   return trimmed ? `${CUSTOM_AGENT_SERVICE_PREFIX}${trimmed}` : '';
 }
 
+function getAgentServiceSuffixError(
+  suffix: string | undefined,
+  tx: (zh: string, en: string) => string,
+  requireNonEmpty = false,
+): string | null {
+  const trimmed = (suffix ?? '').trim();
+  if (!trimmed) {
+    return requireNonEmpty
+      ? tx('请输入服务名后缀，或切换为默认服务名', 'Enter a service suffix, or switch to the default service')
+      : null;
+  }
+  if (AGENT_SERVICE_SUFFIX_RE.test(trimmed)) return null;
+  return tx(
+    '后缀须为 1–36 位小写字母、数字、连字符或下划线，且以字母或数字开头',
+    'Suffix must be 1–36 lowercase letters, digits, hyphens, or underscores, starting with a letter or digit',
+  );
+}
+
+function isNodeDeployed(node?: NodeItem | null): boolean {
+  return Boolean(node && (node.online || node.lastSeenAt > 0 || node.agentVersion || node.hostname));
+}
+
 export default function NodesPage() {
   const { tx } = useI18n();
   const qc = useQueryClient();
@@ -75,13 +100,20 @@ export default function NodesPage() {
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
+  const [createAdvancedOpen, setCreateAdvancedOpen] = useState<string[]>([]);
   const [editingNode, setEditingNode] = useState<NodeItem | null>(null);
+  const [editingSnapshot, setEditingSnapshot] = useState<{ name: string; publicHost: string; remark: string } | null>(null);
   const [enrollModal, setEnrollModal] = useState<{
     nodeId: number;
     nodeName: string;
     agentService: string;
     token: string;
   } | null>(null);
+  const [serviceEditing, setServiceEditing] = useState(false);
+  const [serviceMode, setServiceMode] = useState<AgentServiceMode>('default');
+  const [serviceSuffix, setServiceSuffix] = useState('');
+  const [expectedService, setExpectedService] = useState('');
+  const [serviceTouched, setServiceTouched] = useState(false);
   const [rotatingToken, setRotatingToken] = useState(false);
   const [insecure, setInsecure] = useState(false);
   const [logsModal, setLogsModal] = useState<{
@@ -132,6 +164,56 @@ export default function NodesPage() {
     });
   }, [nodes, keyword, statusFilter]);
 
+  const applyNodeToCache = (updated: NodeItem) => {
+    qc.setQueryData<NodeItem[]>(['nodes'], (prev) => {
+      if (!prev) return prev;
+      const idx = prev.findIndex((n) => n.id === updated.id);
+      if (idx === -1) return prev;
+      const next = [...prev];
+      next[idx] = updated;
+      return next;
+    });
+    qc.invalidateQueries({ queryKey: ['nodes'] });
+  };
+
+  const syncServiceDraft = (fullService: string) => {
+    const normalized = (fullService || '').trim();
+    const isCustom = normalized !== '' && normalized !== DEFAULT_AGENT_SERVICE;
+    setServiceMode(isCustom ? 'custom' : 'default');
+    setServiceSuffix(extractAgentServiceSuffix(normalized));
+    setExpectedService(isCustom ? normalized : '');
+    setServiceTouched(false);
+  };
+
+  const openEditModal = (node: NodeItem) => {
+    const snapshot = {
+      name: node.name || '',
+      publicHost: node.publicHost || '',
+      remark: node.remark || '',
+    };
+    setEditingNode(node);
+    setEditingSnapshot(snapshot);
+    editForm.setFieldsValue(snapshot);
+  };
+
+  const enrollNode = useMemo(
+    () => (enrollModal ? nodes.find((n) => n.id === enrollModal.nodeId) ?? null : null),
+    [nodes, enrollModal],
+  );
+  const savedAgentService = enrollNode ? (enrollNode.agentService || '') : (enrollModal?.agentService || '');
+  const enrollNodeDeployed = isNodeDeployed(enrollNode);
+  const draftAgentService = serviceMode === 'custom' ? toFullAgentService(serviceSuffix) : '';
+  const serviceValidationErr = serviceMode === 'custom'
+    ? getAgentServiceSuffixError(serviceSuffix, tx, true)
+    : null;
+  const isServiceDirty = Boolean(enrollModal) && serviceEditing && (
+    serviceMode === 'default'
+      ? savedAgentService !== ''
+      : serviceSuffix.trim() === '' || draftAgentService !== savedAgentService
+  );
+  const isExternalServiceChanged = Boolean(enrollModal) && serviceEditing && savedAgentService !== expectedService;
+  const displayInstanceService = serviceEditing && !serviceValidationErr ? draftAgentService : savedAgentService;
+
   const createMutation = useMutation({
     mutationFn: (values: { name: string; publicHost?: string; agentServiceSuffix?: string; remark?: string }) =>
       apiRequest<NodeWithEnroll>('/api/nodes', {
@@ -145,15 +227,19 @@ export default function NodesPage() {
       }),
     onSuccess: (data) => {
       setCreateOpen(false);
+      setCreateAdvancedOpen([]);
       form.resetFields();
       qc.invalidateQueries({ queryKey: ['nodes'] });
       qc.invalidateQueries({ queryKey: ['overview'] });
+      const initialService = data.node.agentService || '';
       setEnrollModal({
         nodeId: data.node.id,
         nodeName: data.node.name,
-        agentService: data.node.agentService || '',
+        agentService: initialService,
         token: data.enrollToken,
       });
+      syncServiceDraft(initialService);
+      setServiceEditing(true);
     },
     onError: (e: Error) => message.error(e.message),
   });
@@ -161,26 +247,65 @@ export default function NodesPage() {
   const updateMutation = useMutation({
     mutationFn: (payload: {
       id: number;
-      name: string;
-      publicHost?: string;
-      agentServiceSuffix?: string;
-      remark?: string;
+      patch: Partial<{ name: string; publicHost: string; remark: string }>;
     }) =>
       apiRequest<NodeItem>(`/api/nodes/${payload.id}`, {
         method: 'PUT',
-        body: JSON.stringify({
-          name: payload.name,
-          publicHost: payload.publicHost ?? '',
-          agentService: toFullAgentService(payload.agentServiceSuffix),
-          remark: payload.remark ?? '',
-        }),
+        body: JSON.stringify(payload.patch),
       }),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       setEditingNode(null);
-      qc.invalidateQueries({ queryKey: ['nodes'] });
+      setEditingSnapshot(null);
+      applyNodeToCache(updated);
       message.success(tx('节点信息已更新', 'Node updated'));
     },
     onError: (e: Error) => message.error(e.message),
+  });
+
+  const updateAgentServiceMutation = useMutation({
+    mutationFn: (payload: { nodeId: number; agentService: string; expectedAgentService: string }) =>
+      apiRequest<NodeItem>(`/api/nodes/${payload.nodeId}/agent-service`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          agentService: payload.agentService,
+          expectedAgentService: payload.expectedAgentService,
+        }),
+      }),
+    onSuccess: (updated) => {
+      applyNodeToCache(updated);
+      const nextSvc = updated.agentService || '';
+      setEnrollModal((prev) =>
+        prev && prev.nodeId === updated.id ? { ...prev, agentService: nextSvc } : prev,
+      );
+      syncServiceDraft(nextSvc);
+      if (isNodeDeployed(updated)) {
+        setServiceEditing(false);
+      }
+      message.success(tx('Agent 服务名已保存', 'Agent service name saved'));
+    },
+    onError: (err: Error, vars) => {
+      if (err instanceof ApiError && err.status === 409) {
+        const latest = err.obj as NodeItem | undefined;
+        if (latest && typeof latest.id === 'number') {
+          applyNodeToCache(latest);
+          const latestSvc = latest.agentService || '';
+          setEnrollModal((prev) =>
+            prev && prev.nodeId === vars.nodeId ? { ...prev, agentService: latestSvc } : prev,
+          );
+          syncServiceDraft(latestSvc);
+        } else {
+          qc.invalidateQueries({ queryKey: ['nodes'] });
+        }
+        message.warning(
+          tx(
+            '该节点的 Agent 服务名已被其他操作修改，已刷新为最新值，请确认后再保存',
+            'Agent service name was modified by another request; refreshed to the latest value, please review and try again',
+          ),
+        );
+        return;
+      }
+      message.error(err.message);
+    },
   });
 
   const deleteMutation = useMutation({
@@ -204,20 +329,63 @@ export default function NodesPage() {
     onError: (e: Error) => message.error(e.message),
   });
 
-  const openCommandsModal = (node: NodeItem) => {
+  const openCommandsModal = (node: NodeItem, opts?: { editService?: boolean }) => {
+    const initialService = node.agentService || '';
     setEnrollModal({
       nodeId: node.id,
       nodeName: node.name,
-      agentService: node.agentService || '',
+      agentService: initialService,
       token: '',
+    });
+    syncServiceDraft(initialService);
+    setServiceEditing(Boolean(opts?.editService) || !isNodeDeployed(node));
+  };
+
+  const closeCommandsModal = () => {
+    setEnrollModal(null);
+    setInsecure(false);
+    setServiceEditing(false);
+    setServiceMode('default');
+    setServiceSuffix('');
+    setExpectedService('');
+    setServiceTouched(false);
+  };
+
+  const handleSaveAgentService = () => {
+    if (!enrollModal) return;
+    if (serviceMode === 'custom' && serviceValidationErr) {
+      setServiceTouched(true);
+      return;
+    }
+    updateAgentServiceMutation.mutate({
+      nodeId: enrollModal.nodeId,
+      agentService: draftAgentService,
+      expectedAgentService: expectedService,
     });
   };
 
-  const rotateToken = async (nodeId: number, nodeName: string, agentService: string) => {
+  const handleEditSubmit = (values: { name: string; publicHost?: string; remark?: string }) => {
+    if (!editingNode) return;
+    const nextName = (values.name ?? '').trim();
+    const nextHost = (values.publicHost ?? '').trim();
+    const nextRemark = (values.remark ?? '').trim();
+    const patch: Partial<{ name: string; publicHost: string; remark: string }> = {};
+    if (!editingSnapshot || nextName !== editingSnapshot.name.trim()) patch.name = nextName;
+    if (!editingSnapshot || nextHost !== editingSnapshot.publicHost.trim()) patch.publicHost = nextHost;
+    if (!editingSnapshot || nextRemark !== editingSnapshot.remark.trim()) patch.remark = nextRemark;
+    if (Object.keys(patch).length === 0) {
+      setEditingNode(null);
+      setEditingSnapshot(null);
+      return;
+    }
+    updateMutation.mutate({ id: editingNode.id, patch });
+  };
+
+  const rotateToken = async (nodeId: number) => {
     setRotatingToken(true);
     try {
       const res = await apiRequest<{ enrollToken: string }>(`/api/nodes/${nodeId}/enroll-token`, { method: 'POST' });
-      setEnrollModal({ nodeId, nodeName, agentService, token: res.enrollToken });
+      setEnrollModal((prev) => (prev && prev.nodeId === nodeId ? { ...prev, token: res.enrollToken } : prev));
       message.success(tx('已生成新的安装令牌', 'Generated new enroll token'));
     } catch (e) {
       message.error(e instanceof Error ? e.message : tx('生成令牌失败', 'Failed to generate token'));
@@ -250,16 +418,8 @@ export default function NodesPage() {
 
   const agentServiceSuffixRule = {
     validator: (_: unknown, value?: string) => {
-      const trimmed = (value ?? '').trim();
-      if (!trimmed || AGENT_SERVICE_SUFFIX_RE.test(trimmed)) return Promise.resolve();
-      return Promise.reject(
-        new Error(
-          tx(
-            '后缀须为 1–36 位小写字母、数字、连字符或下划线，且以字母或数字开头',
-            'Suffix must be 1–36 lowercase letters, digits, hyphens, or underscores, starting with a letter or digit',
-          ),
-        ),
-      );
+      const err = getAgentServiceSuffixError(value, tx, false);
+      return err ? Promise.reject(new Error(err)) : Promise.resolve();
     },
   };
 
@@ -410,15 +570,7 @@ export default function NodesPage() {
                         size="small"
                         type="text"
                         icon={<EditOutlined />}
-                        onClick={() => {
-                          setEditingNode(n);
-                          editForm.setFieldsValue({
-                            name: n.name,
-                            publicHost: n.publicHost,
-                            agentServiceSuffix: extractAgentServiceSuffix(n.agentService),
-                            remark: n.remark,
-                          });
-                        }}
+                        onClick={() => openEditModal(n)}
                       />
                     </Tooltip>
                   </Space>
@@ -492,7 +644,11 @@ export default function NodesPage() {
       <Modal
         title={tx('添加 Agent 节点', 'Add Agent Node')}
         open={createOpen}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={() => {
+          setCreateOpen(false);
+          setCreateAdvancedOpen([]);
+          form.resetFields();
+        }}
         onOk={() => form.submit()}
         confirmLoading={createMutation.isPending}
       >
@@ -507,27 +663,46 @@ export default function NodesPage() {
           >
             <Input placeholder={tx('例如: hk1.example.com 或 203.0.113.8', 'e.g. hk1.example.com or 203.0.113.8')} />
           </Form.Item>
-          <Form.Item
-            name="agentServiceSuffix"
-            label={tx('Agent 服务名后缀 (选填，用于一机多 Agent)', 'Agent Service Suffix (optional, multi-Agent host)')}
-            rules={[agentServiceSuffixRule]}
-            extra={tx(
-              '留空使用默认服务名 mcui-agent；填写后自动添加固定前缀 mcui-agent-，并按服务名隔离二进制、配置、数据与防火墙规则。',
-              'Leave blank for default mcui-agent. Custom values use the fixed mcui-agent- prefix with isolated binary, config, data, and firewall rules.',
-            )}
-          >
-            <Input
-              prefix={
-                <Typography.Text type="secondary" className="mono" style={{ userSelect: 'none' }}>
-                  {CUSTOM_AGENT_SERVICE_PREFIX}
-                </Typography.Text>
-              }
-              placeholder={tx('例如: node2 / hk-b', 'e.g. node2 / hk-b')}
-            />
-          </Form.Item>
           <Form.Item name="remark" label={tx('备注', 'Remark')}>
             <Input placeholder={tx('机房 / 带宽备注', 'Datacenter / bandwidth note')} />
           </Form.Item>
+          <Collapse
+            ghost
+            size="small"
+            activeKey={createAdvancedOpen}
+            onChange={(keys) => setCreateAdvancedOpen(Array.isArray(keys) ? keys : [keys])}
+            items={[
+              {
+                key: 'advanced',
+                label: (
+                  <Typography.Text type="secondary">
+                    {tx('高级选项（一机多 Agent）', 'Advanced Options (Multi-Agent Host)')}
+                  </Typography.Text>
+                ),
+                children: (
+                  <Form.Item
+                    name="agentServiceSuffix"
+                    label={tx('Agent 服务名后缀 (选填)', 'Agent Service Suffix (optional)')}
+                    rules={[agentServiceSuffixRule]}
+                    extra={tx(
+                      '留空使用默认服务名 mcui-agent；填写后自动添加固定前缀 mcui-agent-，按服务名隔离二进制、配置、数据与防火墙规则。也可创建后在「Agent 操作命令」弹窗中配置。',
+                      'Leave blank for default mcui-agent. Custom values use the fixed mcui-agent- prefix with isolated binary, config, data, and firewall rules. You can also configure this in Agent Commands after creation.',
+                    )}
+                    style={{ marginBottom: 4 }}
+                  >
+                    <Input
+                      prefix={
+                        <Typography.Text type="secondary" className="mono" style={{ userSelect: 'none' }}>
+                          {CUSTOM_AGENT_SERVICE_PREFIX}
+                        </Typography.Text>
+                      }
+                      placeholder={tx('例如: node2 / hk-b', 'e.g. node2 / hk-b')}
+                    />
+                  </Form.Item>
+                ),
+              },
+            ]}
+          />
         </Form>
       </Modal>
 
@@ -535,7 +710,10 @@ export default function NodesPage() {
       <Modal
         title={tx('编辑节点', 'Edit Node')}
         open={!!editingNode}
-        onCancel={() => setEditingNode(null)}
+        onCancel={() => {
+          setEditingNode(null);
+          setEditingSnapshot(null);
+        }}
         onOk={() => editForm.submit()}
         confirmLoading={updateMutation.isPending}
       >
@@ -543,31 +721,13 @@ export default function NodesPage() {
           form={editForm}
           layout="vertical"
           autoComplete="off"
-          onFinish={(v) => editingNode && updateMutation.mutate({ id: editingNode.id, ...v })}
+          onFinish={handleEditSubmit}
         >
           <Form.Item name="name" label={tx('节点名称', 'Node Name')} rules={[{ required: true }]}>
             <Input />
           </Form.Item>
           <Form.Item name="publicHost" label={tx('连接域名 / 公网 IP', 'Public Host / IP')}>
             <Input />
-          </Form.Item>
-          <Form.Item
-            name="agentServiceSuffix"
-            label={tx('Agent 服务名后缀 (选填)', 'Agent Service Suffix (optional)')}
-            rules={[agentServiceSuffixRule]}
-            extra={tx(
-              '留空为默认 mcui-agent。修改此项仅更新主控记录与操作命令，不会自动重命名服务器上已安装的服务。',
-              'Leave blank for default mcui-agent. Updating this only changes the saved record and generated commands; it does not rename an installed service.',
-            )}
-          >
-            <Input
-              prefix={
-                <Typography.Text type="secondary" className="mono" style={{ userSelect: 'none' }}>
-                  {CUSTOM_AGENT_SERVICE_PREFIX}
-                </Typography.Text>
-              }
-              placeholder={tx('例如: node2 / hk-b', 'e.g. node2 / hk-b')}
-            />
           </Form.Item>
           <Form.Item name="remark" label={tx('备注', 'Remark')}>
             <Input />
@@ -577,30 +737,140 @@ export default function NodesPage() {
 
       {/* Agent operation commands */}
       <Modal
-        title={tx(`Agent 操作命令 — ${enrollModal?.nodeName ?? ''}`, `Agent Commands — ${enrollModal?.nodeName ?? ''}`)}
+        title={tx(`Agent 操作命令 — ${enrollNode?.name ?? enrollModal?.nodeName ?? ''}`, `Agent Commands — ${enrollNode?.name ?? enrollModal?.nodeName ?? ''}`)}
         open={!!enrollModal}
-        onCancel={() => {
-          setEnrollModal(null);
-          setInsecure(false);
-        }}
+        onCancel={closeCommandsModal}
         footer={null}
         width={720}
       >
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           <div>
             <Typography.Text strong>{tx('配置选项', 'Options')}</Typography.Text>
-            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <Space>
+            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <Space wrap align="center">
                 <Typography.Text type="secondary">{tx('Agent 服务名：', 'Agent Service:')}</Typography.Text>
-                <Tag className="mono" style={{ marginInlineEnd: 0 }}>
-                  {enrollModal?.agentService || DEFAULT_AGENT_SERVICE}
-                </Tag>
+                {!serviceEditing ? (
+                  <>
+                    <Tag className="mono" style={{ marginInlineEnd: 0 }}>
+                      {savedAgentService || DEFAULT_AGENT_SERVICE}
+                    </Tag>
+                    <Button
+                      size="small"
+                      type="link"
+                      icon={<EditOutlined />}
+                      style={{ paddingInline: 4 }}
+                      onClick={() => {
+                        syncServiceDraft(savedAgentService);
+                        setServiceEditing(true);
+                      }}
+                    >
+                      {tx('更改', 'Change')}
+                    </Button>
+                  </>
+                ) : (
+                  <Segmented<AgentServiceMode>
+                    size="small"
+                    value={serviceMode}
+                    onChange={(nextMode) => {
+                      setServiceMode(nextMode);
+                      setServiceTouched(false);
+                      if (nextMode === 'custom' && !serviceSuffix && savedAgentService) {
+                        setServiceSuffix(extractAgentServiceSuffix(savedAgentService));
+                      }
+                    }}
+                    options={[
+                      { label: tx(`默认 (${DEFAULT_AGENT_SERVICE})`, `Default (${DEFAULT_AGENT_SERVICE})`), value: 'default' },
+                      { label: tx(`自定义 (${CUSTOM_AGENT_SERVICE_PREFIX}*)`, `Custom (${CUSTOM_AGENT_SERVICE_PREFIX}*)`), value: 'custom' },
+                    ]}
+                  />
+                )}
               </Space>
-              {enrollModal?.agentService && (
+
+              {serviceEditing && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {serviceMode === 'custom' && (
+                    <Input
+                      value={serviceSuffix}
+                      status={serviceTouched && serviceValidationErr ? 'error' : undefined}
+                      onChange={(e) => {
+                        setServiceSuffix(e.target.value);
+                        setServiceTouched(true);
+                      }}
+                      prefix={
+                        <Typography.Text type="secondary" className="mono" style={{ userSelect: 'none' }}>
+                          {CUSTOM_AGENT_SERVICE_PREFIX}
+                        </Typography.Text>
+                      }
+                      placeholder={tx('例如: node2 / hk-b', 'e.g. node2 / hk-b')}
+                      aria-label={tx('Agent 服务名后缀', 'Agent service suffix')}
+                    />
+                  )}
+                  {serviceMode === 'custom' && serviceTouched && serviceValidationErr && (
+                    <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                      {serviceValidationErr}
+                    </Typography.Text>
+                  )}
+                  {isExternalServiceChanged && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title={tx(
+                        `该节点服务名已被其他操作更新为 ${savedAgentService || DEFAULT_AGENT_SERVICE}，保存时将执行并发冲突校验。`,
+                        `This node's service name was updated elsewhere to ${savedAgentService || DEFAULT_AGENT_SERVICE}; saving will check for conflicts.`,
+                      )}
+                      action={
+                        <Button size="small" onClick={() => syncServiceDraft(savedAgentService)}>
+                          {tx('载入最新值', 'Load latest')}
+                        </Button>
+                      }
+                    />
+                  )}
+                  <Space size={8} wrap>
+                    <Button
+                      size="small"
+                      type="primary"
+                      loading={updateAgentServiceMutation.isPending}
+                      disabled={!isServiceDirty || Boolean(serviceValidationErr)}
+                      onClick={handleSaveAgentService}
+                    >
+                      {tx('保存服务名', 'Save Service Name')}
+                    </Button>
+                    {(enrollNodeDeployed || isServiceDirty) && (
+                      <Button
+                        size="small"
+                        disabled={updateAgentServiceMutation.isPending}
+                        onClick={() => {
+                          syncServiceDraft(savedAgentService);
+                          if (enrollNodeDeployed) {
+                            setServiceEditing(false);
+                          }
+                        }}
+                      >
+                        {enrollNodeDeployed ? tx('取消', 'Cancel') : tx('还原', 'Revert')}
+                      </Button>
+                    )}
+                    {isServiceDirty && (
+                      <Typography.Text type="warning" style={{ fontSize: 12 }}>
+                        {tx('有未保存更改，保存后可复制最新命令', 'Unsaved changes; save before copying commands')}
+                      </Typography.Text>
+                    )}
+                  </Space>
+                  {enrollNodeDeployed && (
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {tx(
+                        '修改仅更新主控记录与操作命令，不会自动重命名服务器上已安装的服务。',
+                        'Changing this only updates the saved record and generated commands; it does not rename an installed service on the server.',
+                      )}
+                    </Typography.Text>
+                  )}
+                </div>
+              )}
+
+              {displayInstanceService && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {tx('实例路径：', 'Instance paths: ')}
+                  {isServiceDirty ? tx('预览路径：', 'Preview paths: ') : tx('实例路径：', 'Instance paths: ')}
                   <span className="mono">
-                    {`/usr/local/bin/${enrollModal.agentService} · /etc/${enrollModal.agentService}/agent.json · /var/lib/${enrollModal.agentService}`}
+                    {`/usr/local/bin/${displayInstanceService} · /etc/${displayInstanceService}/agent.json · /var/lib/${displayInstanceService}`}
                   </span>
                 </Typography.Text>
               )}
@@ -628,7 +898,7 @@ export default function NodesPage() {
                       size="small"
                       icon={<SyncOutlined />}
                       loading={rotatingToken}
-                      onClick={() => rotateToken(enrollModal.nodeId, enrollModal.nodeName, enrollModal.agentService)}
+                      onClick={() => rotateToken(enrollModal.nodeId)}
                     >
                       {enrollModal.token ? tx('轮换安装令牌', 'Rotate Token') : tx('生成安装令牌', 'Generate Token')}
                     </Button>
@@ -636,11 +906,11 @@ export default function NodesPage() {
                   <Button
                     size="small"
                     icon={<CopyOutlined />}
-                    disabled={action === 'install' && !enrollModal?.token}
+                    disabled={isServiceDirty || (action === 'install' && !enrollModal?.token)}
                     onClick={async () => {
                       if (!enrollModal) return;
                       try {
-                        await copyToClipboard(buildAgentCmd(action, enrollModal.token, enrollModal.agentService));
+                        await copyToClipboard(buildAgentCmd(action, enrollModal.token, savedAgentService));
                         message.success(tx(`${label}命令已复制`, `${label} command copied`));
                       } catch (e) {
                         message.error(e instanceof Error ? e.message : tx('复制失败，请手动复制命令', 'Copy failed, please copy manually'));
@@ -651,7 +921,7 @@ export default function NodesPage() {
                   </Button>
                 </Space>
               </Space>
-              <div className="code-box mono">{enrollModal ? buildAgentCmd(action, enrollModal.token, enrollModal.agentService) : ''}</div>
+              <div className="code-box mono">{enrollModal ? buildAgentCmd(action, enrollModal.token, savedAgentService) : ''}</div>
             </div>
           ))}
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -686,15 +956,7 @@ export default function NodesPage() {
               <Button
                 size="small"
                 icon={<EditOutlined />}
-                onClick={() => {
-                  setEditingNode(activeNode);
-                  editForm.setFieldsValue({
-                    name: activeNode.name,
-                    publicHost: activeNode.publicHost,
-                    agentServiceSuffix: extractAgentServiceSuffix(activeNode.agentService),
-                    remark: activeNode.remark,
-                  });
-                }}
+                onClick={() => openEditModal(activeNode)}
               >
                 {tx('编辑', 'Edit')}
               </Button>
@@ -748,7 +1010,18 @@ export default function NodesPage() {
               <Descriptions.Item label={tx('公网 IPv6', 'Public IPv6')}>{activeNode.publicIpv6 || '-'}</Descriptions.Item>
               <Descriptions.Item label={tx('连接地址', 'Endpoint')}>{activeNode.publicHost || tx('自动使用公网 IP', 'Auto (public IP)')}</Descriptions.Item>
               <Descriptions.Item label={tx('Agent 服务名', 'Agent Service')}>
-                <span className="mono">{activeNode.agentService || DEFAULT_AGENT_SERVICE}</span>
+                <Space size={6} wrap>
+                  <span className="mono">{activeNode.agentService || DEFAULT_AGENT_SERVICE}</span>
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<EditOutlined />}
+                    style={{ paddingInline: 4, height: 'auto' }}
+                    onClick={() => openCommandsModal(activeNode, { editService: true })}
+                  >
+                    {tx('更改', 'Change')}
+                  </Button>
+                </Space>
               </Descriptions.Item>
               <Descriptions.Item label={tx('内存占用', 'Memory')}>
                 {activeNode.memTotal > 0

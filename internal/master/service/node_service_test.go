@@ -1,14 +1,17 @@
 package service_test
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
 	"github.com/hurried9326/mcui/internal/master/db"
 	"github.com/hurried9326/mcui/internal/master/hub"
+	"github.com/hurried9326/mcui/internal/master/model"
 	"github.com/hurried9326/mcui/internal/master/service"
 	"github.com/hurried9326/mcui/internal/master/tunnel"
 	"github.com/hurried9326/mcui/pkg/proto"
+	"gorm.io/gorm"
 )
 
 func TestNodeService_EndToEnd(t *testing.T) {
@@ -141,16 +144,29 @@ func TestNodeService_AgentServicePersistence(t *testing.T) {
 		t.Fatalf("AgentService = %q, want mcui-agent-node2", created.Node.AgentService)
 	}
 
-	// Updating without AgentService pointer must preserve the persisted value.
+	// Updating without optional pointers must preserve omitted persisted fields.
+	newHost := "m1-new.example.com"
 	updated, err := ns.UpdateNode(created.Node.ID, service.UpdateNodeInput{
 		Name:       "multi-01",
-		PublicHost: "m1-new.example.com",
+		PublicHost: &newHost,
 	})
 	if err != nil {
 		t.Fatalf("UpdateNode preserve: %v", err)
 	}
 	if updated.AgentService != "mcui-agent-node2" {
 		t.Fatalf("AgentService after partial update = %q, want mcui-agent-node2", updated.AgentService)
+	}
+
+	// Updating remark only preserves publicHost and agentService.
+	remark := "rack-a"
+	updatedRemark, err := ns.UpdateNode(created.Node.ID, service.UpdateNodeInput{
+		Remark: &remark,
+	})
+	if err != nil {
+		t.Fatalf("UpdateNode remark only: %v", err)
+	}
+	if updatedRemark.PublicHost != newHost || updatedRemark.Remark != remark || updatedRemark.AgentService != "mcui-agent-node2" {
+		t.Fatalf("UpdateNode remark only overwrote fields: %+v", updatedRemark)
 	}
 
 	bad := "nginx"
@@ -160,7 +176,38 @@ func TestNodeService_AgentServicePersistence(t *testing.T) {
 		t.Fatal("expected invalid AgentService to be rejected on UpdateNode")
 	}
 
-	// Explicitly clearing resets to default (empty string).
+	// CAS update with stale expected value must fail with ErrAgentServiceConflict and leave row untouched.
+	stale := ""
+	if _, err := ns.SetAgentService(created.Node.ID, "mcui-agent-node3", &stale); !errors.Is(err, service.ErrAgentServiceConflict) {
+		t.Fatalf("SetAgentService stale err = %v, want ErrAgentServiceConflict", err)
+	}
+	checkNode, err := ns.GetNode(created.Node.ID)
+	if err != nil || checkNode.AgentService != "mcui-agent-node2" {
+		t.Fatalf("node modified after CAS conflict: %+v err=%v", checkNode, err)
+	}
+
+	// Simulate concurrent telemetry/dirty update and ensure SetAgentService only updates agent_service.
+	if err := gdb.Model(&model.Node{}).Where("id = ?", created.Node.ID).Updates(map[string]any{
+		"public_ipv4":  "198.51.100.2",
+		"config_dirty": true,
+	}).Error; err != nil {
+		t.Fatalf("seed concurrent node fields: %v", err)
+	}
+	expectedNode2 := "mcui-agent-node2"
+	patched, err := ns.SetAgentService(created.Node.ID, "mcui-agent-node3", &expectedNode2)
+	if err != nil {
+		t.Fatalf("SetAgentService CAS success: %v", err)
+	}
+	if patched.AgentService != "mcui-agent-node3" || patched.PublicHost != newHost || patched.Remark != remark || patched.PublicIPv4 != "198.51.100.2" || !patched.ConfigDirty {
+		t.Fatalf("SetAgentService unexpected node state: %+v", patched)
+	}
+
+	// Missing node returns ErrRecordNotFound rather than conflict.
+	if _, err := ns.SetAgentService(99999, "mcui-agent-x", &expectedNode2); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("SetAgentService missing node err = %v, want ErrRecordNotFound", err)
+	}
+
+	// Explicitly clearing resets to default (empty string); "mcui-agent" matches default "" in CAS.
 	empty := ""
 	cleared, err := ns.UpdateNode(created.Node.ID, service.UpdateNodeInput{
 		AgentService: &empty,
@@ -170,5 +217,18 @@ func TestNodeService_AgentServicePersistence(t *testing.T) {
 	}
 	if cleared.AgentService != "" {
 		t.Fatalf("AgentService after clear = %q, want empty", cleared.AgentService)
+	}
+	defaultAlias := "mcui-agent"
+	reSet, err := ns.SetAgentService(created.Node.ID, "mcui-agent-default-ok", &defaultAlias)
+	if err != nil || reSet.AgentService != "mcui-agent-default-ok" {
+		t.Fatalf("SetAgentService default alias CAS failed: %+v err=%v", reSet, err)
+	}
+
+	// Explicitly clearing publicHost/remark via empty string pointers still works.
+	if clearedMeta, err := ns.UpdateNode(created.Node.ID, service.UpdateNodeInput{
+		PublicHost: &empty,
+		Remark:     &empty,
+	}); err != nil || clearedMeta.PublicHost != "" || clearedMeta.Remark != "" || clearedMeta.AgentService != "mcui-agent-default-ok" {
+		t.Fatalf("UpdateNode clear meta unexpected: %+v err=%v", clearedMeta, err)
 	}
 }
