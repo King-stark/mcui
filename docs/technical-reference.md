@@ -14,6 +14,7 @@
   - [Tsubasa 多用户隧道](#tsubasa-多用户隧道)
 - [证书管理与 ACME](#证书管理与-acme)
 - [运维增强与安全加固](#运维增强与安全加固)
+- [订阅中心](#订阅中心)
 - [订阅格式与 Clash 兼容](#订阅格式与-clash-兼容)
 - [Agent 部署与命令行参数](#agent-部署与命令行参数)
   - [install-agent.sh 脚本行为](#install-agentsh-脚本行为)
@@ -254,17 +255,52 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 
 ---
 
+## 订阅中心
+
+「订阅中心」（`/subscriptions`）用于给同一客户端分发不同的节点集合和输出格式。**方案只改变订阅输出，不是独立账号。** 各方案共用客户端凭据、流量配额、到期时间和启停状态。停用方案不会撤回已下载的凭据。需要隔离权限或配额时，请创建不同客户端。
+
+### 从分组到分享
+
+1. 在「客户端」绑定允许访问的入站。在「订阅中心 → 分组」跨节点选择入站、调整顺序，可填写两个大写字母的地区码（如 `JP`）。分组不会创建或修改绑定。
+2. 在「订阅方案」新建订阅，选择客户端和一个或多个分组，按优先级排序，可选筛选条件和一份模板。保存后不能更换所属客户端。编辑复用的分组或模板会影响所有引用方案的后续请求。
+3. 点击「预览」检查各条目状态与实际输出。草稿按方案启用时的效果渲染，但不绕过客户端状态检查，也不写入配置。**方案预览可能包含真实凭据**，不要公开截图、输出或完整响应。模板编辑器的样例预览则只用虚构数据。
+4. 保存并启用后点击「分享」，选择自动识别或指定格式，复制地址或扫描二维码。默认方案地址为 `/sub/p/{shareId}`，原地址 `/sub/{subId}` 不变。两者都支持自定义 `subPath`、独立订阅监听、`GET` / `HEAD` 和下文的格式参数。方案状态页、`info` 与 `Profile-Web-Page-Url` 仍使用方案地址。
+
+`shareId` 由方案 ID 和使用该方案随机密钥对当前客户端 SubID 计算的 HMAC-SHA256 组成，不携带原 SubID。持有地址即可读取订阅，请像密码一样保管。停用或删除方案后该地址返回 404，重新启用同一方案会恢复原地址。重置客户端 SubID 会同时轮换所有方案地址，请重新分发。订阅访问日志的方案标识记录为 `profile`，不写入完整分享码。
+
+### 输出顺序与筛选
+
+- 先按 `groupIds` 和组内 `inboundIds` 顺序与 `ClientInbound` 取交集。相同入站只取第一次出现的位置和地区，即使首组没有地区或被筛掉也不改用后续组。无交集时不输出节点，不会回退到完整订阅。
+- `options.include` / `exclude` 分别为不区分大小写的包含、排除子串，匹配节点名或入站备注，不是正则。`protocols`、`regions` 是多选数组，空数组表示不限。`sort` 支持 `group`（默认）、`name`（入站备注）、`protocol` 或 `region`，同值保留原顺序。
+- 按 Host 规则展开地址后，对最终显示名应用 Go 正则 `renamePattern` / `renameReplacement`（例如 `^Tokyo-(.*)$` → `JP-$1`），再加 `prefix`、`suffix` 和可选 `addFlag` 地区标记，重名时追加标识。改名不影响授权或连接参数，不执行用户脚本。
+
+### 模板与管理接口
+
+模板只作用于所选格式。未选模板（`templateId: 0`）或请求其他格式时使用内置设置。可在编辑器中恢复默认值：Clash 为 `Proxy` / `7890` / `300` 秒，sing-box 为 `proxy` / `2080` / `180` 秒，默认测速地址均为 `https://www.gstatic.com/generate_204`。测速由导入配置的客户端发起，不是主控请求。
+
+下列接口前缀为 `/api/subscriptions`，只允许管理员会话或 `admin` 令牌。三类资源均支持集合 `GET` 列表、`POST` 新建和 `/{id}` 上的 `PUT` 全量更新、`DELETE` 删除。写操作记入审计日志。
+
+| 路径 | 字段或用途 |
+| --- | --- |
+| `/groups` | `name`（唯一）、`region`（可空）、`inboundIds`（有序、非空、不重复） |
+| `/profiles` | `name`（同一客户端内唯一）、`clientId`、`enabled`、`groupIds`（有序、非空、不重复）、`options`、`templateId`；响应含 `shareId`，不返回签名密钥 |
+| `/templates` | `name`（唯一）、`format`（`clash` 或 `singbox`）、`groupName`（不可用保留名）、`mixedPort`（1–65535）、`testUrl`（HTTPS 域名和可选简单路径，最多 512 字节）、`intervalSeconds`（30–1800） |
+| `POST /preview?format=raw` | 请求体为方案草稿，返回 `obj.preview` 和 `obj.output`；支持 `raw`（默认）、`clash`、`singbox`、`surge`、`loon`、`qx` |
+| `POST /templates/preview` | 请求体为模板设置，返回样例配置 `obj.content` |
+
+仍被方案引用的分组和模板不能删除，已引用模板不能切换格式（409），停用的方案也算引用。删除客户端会删除其方案；删除入站或节点会从分组移除相关入站，最后一个成员被删除后保留空组。快照包含分组、模板、方案及密钥；恢复不含这些表的旧快照会清空当前订阅中心数据，避免误配到恢复后的客户端。
+
 ## 订阅格式与 Clash 兼容
 
 ### 查看客户端的订阅预览
 
-1. 在「客户端」列表点击二维码图标。弹窗默认生成自动识别客户端的订阅地址；选择通用链接（`raw` 明文 URI 列表）、Clash / Mihomo 或 sing-box 后，二维码与复制地址同步切换。开启重名后缀会重新生成预览和单节点内容。
-2. 在「格式对比」查看三种格式的总输出数和最终名称。搜索节点名、协议、入站 ID，或只看未输出项。自动模式筛出任一格式有遗漏的条目；指定格式时仅筛该格式的遗漏。筛选不修改订阅地址、客户端授权或输出总数。预览是已保存配置的快照，修改配置后点击刷新。
+1. 在「客户端」列表点击二维码图标。弹窗默认生成自动识别客户端的订阅地址；选择通用链接（`raw` 明文 URI 列表）、Clash / Mihomo、sing-box 或 Surge、Loon、Quantumult X 节点列表后，二维码与复制地址同步切换。开启重名后缀会重新生成预览和单节点内容。
+2. 「格式对比」按通用链接 / Clash / sing-box 和 Surge / Loon / Quantumult X 两组展示输出数和最终名称，选择列表格式可切换至第二组。搜索节点名、协议、入站 ID，或只看未输出项。自动模式筛出第一组中任一格式有遗漏的条目；指定格式时仅筛该格式的遗漏。筛选不修改订阅地址、客户端授权或输出总数。预览是已保存配置的快照，修改配置后点击刷新。
 3. 「单节点分享」仅列出可复制链接或配置的条目。仅有 Clash YAML 时直接显示配置；仅由 sing-box 聚合订阅输出的条目在格式对比中可见。Tsubasa 首次连接请下载 `yamabiko.toml`。
 
 **统计口径**：一个启用的 Host 规则含多个地址时逐地址计数；辅助出站不重复计数。停用的入站、停用或缺失的节点、地址缺失、无效 Host 规则也会列出原因。勾选表示格式生成器产出了内容，不代表网络连通或特定客户端版本可用。预览不模拟手工追加的 `skip` / `exclude`。
 
-**管理接口**：`GET /api/clients/{id}/links?preview=1`（仅管理员，可加 `&node_suffix=1`）。`obj.preview.status` 为 `active`、`disabled`、`expired` 或 `exhausted`；非活跃客户端没有条目。`rows[]` 包含 `inboundId`、`name`、`nodeName`、`protocol` 和 `raw` / `clash` / `singbox` 结果。结果为 `included`、`excluded`（Host 规则排除）、`unsupported`（当前配置无法生成）、`inbound_disabled`、`node_unavailable`、`missing_address` 或 `invalid_host_rule`。默认管理响应和公开订阅均不包含预览字段。该管理接口仍含分享凭据，不要公开或记录完整响应。
+**管理接口**：`GET /api/clients/{id}/links?preview=1`（仅管理员，可加 `&node_suffix=1`）。`obj.preview.status` 为 `active`、`disabled`、`expired` 或 `exhausted`；非活跃客户端没有条目。`rows[]` 包含 `inboundId`、`name`、`nodeName`、`protocol` 和 `raw` / `clash` / `singbox` / `surge` / `loon` / `qx` 结果。结果为 `included`、`excluded`（Host 规则排除）、`unsupported`（当前配置无法生成）、`inbound_disabled`、`node_unavailable`、`missing_address` 或 `invalid_host_rule`。默认管理响应和公开订阅均不包含预览字段。该管理接口仍含分享凭据，不要公开或记录完整响应。
 
 ### 订阅请求与格式选择
 
@@ -273,9 +309,10 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
     - `?format=raw`：未编码的明文逐行 URI 列表；
     - `?format=clash`（或 `mihomo`）：完整 Clash / Mihomo YAML 配置文件（自动跳过不兼容节点）；
     - `?format=singbox`（或 `sing-box`）：`sing-box >= 1.12.0` 客户端 JSON 模板（含 `selector`、`urltest`、节点出站与基础分流规则）；
+    - `?format=surge`、`?format=loon`、`?format=qx`（Quantumult X）：仅显式选择时返回逐行纯文本节点列表，不含策略组和规则。支持常规 TCP + TLS Trojan、单用户 TCP Shadowsocks（AES-128/256-GCM、ChaCha20-IETF-Poly1305）和密码认证的明文 TCP SOCKS5。跳过多用户 Shadowsocks、SS 2022、插件、ShadowTLS、非标准传输、特殊 TLS 选项（如 ALPN 或指纹）以及无法安全表示的凭据。可在 Host 规则中按格式排除；
     - `?format=info`：返回账号状态、已用/剩余流量、到期时间与可用节点清单 JSON；
     - `?html=1` / `?view=html` / `?format=html`：返回自包含的浏览器订阅状态网页；
-    - `?skip=tuic,anytls`（或 `?exclude=...`）：按协议名过滤掉旧客户端不支持的节点。
+    - `?skip=tuic,anytls`（或 `?exclude=...`）：在 Clash、sing-box 和三种显式节点列表中按协议名过滤，不改变原始 URI 列表。
   - 未提供 `format` 参数时会根据请求头自动协商响应格式：
     - 优先识别 `User-Agent`：Clash、Mihomo、FlClash、Clash Verge、Stash、NekoBox 等返回 Clash YAML；sing-box、Hiddify、SFM/SFA/SFI/SFT、Karing 返回 sing-box JSON；v2rayN/NG、Shadowrocket、Quantumult、Surge、Loon、Happ 等返回 Base64 URI 订阅；
     - 当请求头包含 `Accept: text/html`（典型浏览器直接打开订阅链接）且非代理客户端 UA 时，返回自包含的订阅状态网页（展示剩余流量、已用/总配额、到期时间、重置策略、各类订阅复制与客户端一键导入按钮及可用节点列表，在 `-sub-addr` 独立端口与 `panelBasePath` 下均独立可用）；
@@ -454,7 +491,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 - 管理写请求使用 Go 标准库跨源防护；携带请求体的 API 写请求要求 `application/json`，请求体上限为 2 MiB。浏览器 `/api/ws` 连接只允许相同 Host 的 Origin，受总连接数上限（128）、每客户端有界发送队列与心跳保活保护。管理面板 HTML 响应附带按请求随机生成的 CSP Nonce，HTTPS 响应附带 HSTS，独立订阅服务同样附带 `X-Frame-Options: DENY`，并对 `panelBasePath` 执行严格字符白名单校验与 HTML 转义。
 - **内嵌 Favicon 与静态图标**：`frontend/public/` 提供简洁几何 `M` 标识的 `favicon.svg`、`favicon.ico`（16×16 / 32×32）与 `apple-touch-icon.png`（180×180），随前端构建产物输出至 `internal/master/dist/` 并通过 `embed.FS` 内嵌进 `mcui-master`；静态图标响应设置 `Cache-Control: public, max-age=86400` 与内容哈希 `ETag`（支持 `If-None-Match` 返回 `304`），启用 `panelBasePath` 时由 `spaHandler` 自动重写图标 `href`，避免浏览器请求 `/favicon.ico` 落入 SPA HTML 回退。浏览器订阅状态页（`internal/master/sub/page.go`）使用同一图标的内联 `data:image/svg+xml` Favicon；主面板 `<meta name="theme-color">` 随明暗模式与视觉风格自动同步。
 - **静态资源压缩与首屏加载优化**：`spaHandler` 对嵌入的静态文本资源（`assets/*.js`、`assets/*.css`、`assets/*.svg`、`favicon.svg`，≥512 字节且无 `Range` 请求头时）在首次访问时以 `gzip.BestCompression` 压缩并缓存于进程内存（携带 `Vary: Accept-Encoding` 与内容哈希 `ETag`），按 `Accept-Encoding`（含 `q=0` 拒绝语义）返回；`index.html` 维持按请求注入 CSP Nonce 且不做 gzip 压缩。前端通过 `manualChunks` 仅拆分无循环依赖的基础库（`react-vendor`、`query-vendor`、`dayjs-vendor`、`qrcode-vendor`），保留 Ant Design 重组件（如 `Table`）与图标的按需拆分；`LoginView`、Xray/sing-box 路由编辑器及设置页二级面板均改为按需懒加载，入口启动时与 `/api/auth/me` 并行预取当前路由 chunk（侧边栏悬停/聚焦时预取对应页面），React Query 设置 `staleTime: 2500ms`，并在 WebSocket 已连接时将 `['nodes']` 后台轮询周期放宽至 30 秒。
-- **前端导航与交互约定**：系统设置页当前页签通过 `?tab=` 同步至 URL，节点与客户端列表筛选条件（`q` / `status`）同步至 URL 便于刷新保留与分享；宽表（概览节点矩阵、入站、客户端、证书）操作列右侧固定；客户端列表仅外露高频操作（复制订阅、二维码/链接、编辑），低频与破坏性操作（访问日志、重置 SubID、重置流量、删除）收进「更多」下拉菜单并使用确认弹窗；移动端顶栏保留精简 WebSocket 在线状态点，图标按钮补充 `aria-label`，CSS 尊重 `prefers-reduced-motion`。
+- **前端导航与交互约定**：系统设置和订阅中心（`/subscriptions`）的当前页签通过 `?tab=` 同步至 URL，节点与客户端列表筛选条件（`q` / `status`）同步至 URL 便于刷新保留与分享；宽表（概览节点矩阵、入站、客户端、证书）操作列右侧固定；客户端列表仅外露高频操作（复制订阅、二维码/链接、编辑），低频与破坏性操作（访问日志、重置 SubID、重置流量、删除）收进「更多」下拉菜单并使用确认弹窗；移动端顶栏保留精简 WebSocket 在线状态点，图标按钮补充 `aria-label`，CSS 尊重 `prefers-reduced-motion`。
 - 对外集成（LDAP、SMTP、Webhook、S3、WebDAV、Telegram）默认启用 SSRF 防护，在拨号阶段拦截回环、Link-Local（含云元数据地址）与未授权私网地址并禁用 HTTP 自动重定向（内网集成场景可通过 `MCUI_ALLOW_PRIVATE_INTEGRATIONS=1` 或 `MCUI_INTEGRATION_ALLOW_CIDRS` 显式放行）；修改连接目标或降低 TLS 安全等级时禁止复用已保存的掩码密钥；Telegram Bot Token 强制格式校验并对所有错误与日志中的 `/bot<TOKEN>/` 执行脱敏。
 - 登录按可信客户端来源 IP 与 `(IP + 用户名)` 分别限制每分钟最多 10 次失败尝试（登录成功立即清零对应计数，反代场景下需确保直连代理位于 `-trusted-proxies` / `MCUI_TRUSTED_PROXIES` 内并由代理传入真实客户端 IP）；不存在的用户名同样执行 bcrypt 比对。
 - REST 内核安装只接受官方版本选择（严格校验语义版本号格式，拒绝路径穿越字符），并拒绝外部覆盖 `archiveUrl` 或 `sha256`；`sing-box` 自定义仓库默认仅限 `hurried9326/singbox_v2ray_api` 与 `SagerNet/sing-box`，第三方仓库须在 `MCUI_ALLOWED_CUSTOM_REPOS` 白名单中显式启用并绑定 `customSha256`。所有内核安装均强制 HTTPS 与 SHA-256 校验，Xray `extractZip` 仅解压白名单普通文件并校验条目数与累计解压大小上限，Agent RPC 端点均受 `MaxBytesReader` 与端口跳跃区间合并上限保护，Agent 探测接口默认阻止内网/元数据目标并限制并发。

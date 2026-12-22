@@ -256,6 +256,7 @@ export default function ClientsPage() {
   const resetSubIdMutation = useMutation({
     mutationFn: (id: number) => apiRequest<ClientItem>(`/api/clients/${id}/reset-sub-id`, { method: 'POST' }),
     onSuccess: () => {
+      qc.removeQueries({ queryKey: ['subscription-profiles'] });
       qc.invalidateQueries({ queryKey: ['clients'] });
       message.success(tx('订阅 SubID 已重置，旧订阅链接已立即失效', 'Subscription SubID reset; previous links are now invalid'));
     },
@@ -265,6 +266,7 @@ export default function ClientsPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: number) => apiRequest<ConfigSyncResult>(`/api/clients/${id}`, { method: 'DELETE' }),
     onSuccess: (result) => {
+      qc.removeQueries({ queryKey: ['subscription-profiles'] });
       qc.invalidateQueries({ queryKey: ['clients'] });
       qc.invalidateQueries({ queryKey: ['inbounds'] });
       qc.invalidateQueries({ queryKey: ['overview'] });
@@ -578,7 +580,7 @@ export default function ClientsPage() {
                             onClick: () => {
                               Modal.confirm({
                                 title: tx(`重置客户端 ${r.email} 的 SubID？`, `Reset SubID for ${r.email}?`),
-                                content: tx('重置后旧订阅链接将立即失效。', 'Previous subscription links will stop working immediately.'),
+                                content: tx('原订阅链接和该客户端所有方案的分享链接将立即失效，请重新分发。', 'The original URL and all profile URLs for this client will stop working immediately. Share the new URLs after resetting.'),
                                 okText: tx('确认重置', 'Reset SubID'),
                                 cancelText: tx('取消', 'Cancel'),
                                 okButtonProps: { danger: true },
@@ -609,7 +611,7 @@ export default function ClientsPage() {
                             onClick: () => {
                               Modal.confirm({
                                 title: tx(`确认删除客户端 ${r.email}？`, `Delete client ${r.email}?`),
-                                content: tx('删除后将从主控与所有关联节点移除该凭据。', 'This removes credentials from the master and all bound nodes.'),
+                                content: tx('将删除该客户端的所有订阅方案，并从主控与关联节点移除凭据。', 'This deletes all subscription profiles for this client and removes credentials from the master and bound nodes.'),
                                 okText: tx('确认删除', 'Delete'),
                                 cancelText: tx('取消', 'Cancel'),
                                 okButtonProps: { danger: true },

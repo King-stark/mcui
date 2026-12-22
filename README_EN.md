@@ -64,6 +64,7 @@ flowchart LR
 | **Zero-Port Agent** | Agents establish an outbound WebSocket + `Yamux` bidirectional multiplexed tunnel to Master, working naturally behind NAT and firewalls. |
 | **On-Demand Core Slots** | Fresh Agents ship without any third-party core runtime. Administrators can install, verify (SHA-256), and smoke-test cores on demand. |
 | **Global Clients & Subscriptions** | Define a client once across nodes and cores with unified quotas, expiry dates, and scheduled resets. Click **Traffic / Quota** to view 24-hour, 7-day or 30-day trends and interval breakdowns. Resetting counters preserves traffic history. |
+| **[Subscriptions](docs/technical-reference.md#订阅中心)** | Reuse ordered groups across multiple profiles per client. Preview six formats before saving and share a separate URL or QR code for each profile. |
 | **Observability & Hardening** | Time-series traffic trends, backups & `3x-ui` migration, multi-channel alerts, Telegram Bot commands, 2FA, scoped API tokens, LDAP sync, and dual-stack IP certificates. |
 | **Modern Bilingual UI** | React 19 + Ant Design 6 + TypeScript with instant EN/ZH switching, theme customization, WebSocket live updates, and fast initial load. |
 
@@ -89,6 +90,8 @@ flowchart LR
   - Per-inbound VLESS **`FlowOverride`** and automatic daily / weekly / monthly traffic quota resets.
   - **Multiple Host Override Rules per inbound** (multiple ingress endpoints, per-host ports, SNI, Header, Path, ALPN, and format filtering), with custom inbound ordering reflected directly in subscription output.
   - Default subscription endpoint `/sub/{subId}`, customizable sub-path (`-sub-path` / `MCUI_SUB_PATH` or panel settings), dedicated subscription domain/port (`-sub-addr` / `MCUI_SUB_ADDR`), bilingual browser status page, automatic format detection by request headers, one-click SubID reset, rate limiting, access logs, and single-node share link / Clash (Mihomo) YAML switching.
+  - **Subscriptions** filters existing bindings by region, protocol and name. Sort entries, rename them with regular expressions, add regional flags and customize Clash / Mihomo or sing-box templates. Profiles share the client’s credentials, quota and expiry. Use separate accounts for independent access.
+  - Explicitly select `?format=surge`, `?format=loon` or `?format=qx` for compatible node lists without rules or policy groups. Auto-detection is unchanged.
 - **Observability, Backups & Security Hardening**
   - **Trends & Uptime**: Lightweight SQLite time-series rollup powering `24h / 7d / 30d` traffic charts (Y-axis ticks, empty states, hover tooltips), average uptime, and Top Nodes / Top Clients rankings with inline share bars and quick navigation.
   - **Backups & `3x-ui` Migration**: One-click export/restore of `SQLite VACUUM INTO` + `ACME` certificate bundles (optional AES-256-GCM encryption), scheduled backups to S3 (R2 / MinIO / AWS), WebDAV, or Telegram, plus one-click `x-ui.db` import for inbounds and clients.
@@ -243,6 +246,7 @@ Start a pre-built or locally compiled Master binary (listens on `127.0.0.1:2053`
 4. **Create Clients & Distribute Subscriptions**
    - Visit **Clients** (`/clients`) to create accounts and bind inbounds across nodes and cores (supports select-all / clear-all).
    - Copy the aggregated subscription URL (default `/sub/{subId}`, customizable sub-path; supports `?format=raw`, `?format=clash`, `?format=singbox`, `?format=info`, plus a bilingual status page when opened in a browser) or scan the QR code. Click the QR icon in Clients to preview output counts by format, search entries and see why nodes were omitted. The QR code and copied URL follow the selected format. The **Node links** tab offers individual links, Clash YAML or Yamabiko TOML where available.
+   - **Optional: distribute different profiles.** In **Subscriptions → Groups**, select and order inbounds. In **Profiles**, choose a client, groups and an optional template. Preview, save and click **Share** for a profile URL (default `/sub/p/{shareId}`) or QR code. Only matching bound inbounds are included. Disabling one profile leaves other URLs intact. Resetting the client’s SubID invalidates both the original URL and all previous profile URLs.
    - Adjust appearance (light/dark/system, flat/elevated, color palette) and admin credentials in **Settings** (`/settings`).
 
 ## Build and Test from Source

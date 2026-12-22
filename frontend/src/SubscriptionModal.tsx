@@ -10,8 +10,9 @@ import {
 import { formatProtocolLabel, getCoreDescriptor } from './cores';
 import { useI18n, type TxFn } from './i18n';
 
-const formats = ['raw', 'clash', 'singbox'] as const;
-type Format = typeof formats[number];
+const autoFormats = ['raw', 'clash', 'singbox'] as const;
+const listFormats = ['surge', 'loon', 'qx'] as const;
+type Format = typeof autoFormats[number] | typeof listFormats[number];
 const pageSize = 8;
 
 async function copy(value: string, tx: TxFn) {
@@ -76,7 +77,11 @@ function NodeLink({ item }: { item: ShareLinkItem }) {
   );
 }
 
-function PreviewRow({ row, labels }: { row: SubscriptionPreviewRow; labels: Record<Format, string> }) {
+function PreviewRow({ row, labels, formats }: {
+  row: SubscriptionPreviewRow;
+  labels: Record<Format, string>;
+  formats: readonly Format[];
+}) {
   const { tx } = useI18n();
   const reasons: Record<PreviewResult, string> = {
     included: tx('已输出', 'Included'),
@@ -87,14 +92,15 @@ function PreviewRow({ row, labels }: { row: SubscriptionPreviewRow; labels: Reco
     node_unavailable: tx('节点已停用或不存在', 'Node disabled or missing'),
     invalid_host_rule: tx('Host 规则地址无效', 'Invalid Host rule address'),
   };
-  const common = row.raw !== 'included' && formats.every((format) => row[format] === row.raw);
+  const first = row[formats[0]];
+  const common = first !== 'included' && formats.every((format) => row[format] === first);
   return (
     <div className="sub-preview-row">
       <div>
         <strong>{row.name || `#${row.inboundId}`}</strong>
         <div className="sub-meta">{[row.nodeName, formatProtocolLabel(row.protocol), `#${row.inboundId}`].filter(Boolean).join(' · ')}</div>
       </div>
-      {common ? <span className="sub-omission">{reasons[row.raw]}</span> : formats.map((format) => (
+      {common ? <span className="sub-omission">{reasons[first]}</span> : formats.map((format) => (
         <span key={format} className="sub-result">
           <span className="sub-format-label">{labels[format]}</span>
           {row[format] === 'included' ? (
@@ -134,7 +140,9 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
   const url = subscriptionURL(data?.client.subId ?? client.subId) + (params.size ? `?${params}` : '');
   const preview = data?.preview;
   const rows = preview?.rows ?? [];
-  const labels = { raw: tx('通用链接', 'Raw'), clash: 'Clash', singbox: 'sing-box' };
+  const labels = { raw: tx('通用链接', 'Raw'), clash: 'Clash', singbox: 'sing-box', surge: 'Surge', loon: 'Loon', qx: 'Quantumult X' };
+  const showLists = listFormats.some(f => f === format);
+  const formats: readonly Format[] = showLists ? listFormats : autoFormats;
   const count = (f: Format) => rows.filter(row => row[f] === 'included').length;
   const query = search.trim().toLowerCase();
   const matches = (row: SubscriptionPreviewRow) =>
@@ -164,6 +172,7 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
                 { value: 'raw', label: tx('通用链接 · Raw', 'Raw links') },
                 { value: 'clash', label: 'Clash / Mihomo' },
                 { value: 'singbox', label: 'sing-box' },
+                ...listFormats.map(value => ({ value, label: `${labels[value]} · ${tx('节点列表', 'Node list')}` })),
               ]} />
             <Button type="primary" icon={<CopyOutlined />} onClick={() => copy(url, tx)}>{tx('复制订阅地址', 'Copy URL')}</Button>
           </div>
@@ -183,6 +192,10 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
         <Tabs activeKey={links.length ? tab : 'preview'} onChange={setTab} items={[
           { key: 'preview', label: tx('格式对比', 'Formats'), children: (
             <div className="sub-rows">
+              {showLists && (
+                <div className="sub-meta">{tx('仅输出兼容的节点列表，不包含分流规则或策略组。自动识别不会选择这些格式。',
+                  'These lists contain compatible nodes only, without rules or policy groups. Auto-detect does not select these formats.')}</div>
+              )}
               {selectedCount === 0 && format !== 'auto' && (
                 <Alert type="warning" showIcon title={tx(`当前没有可输出到 ${labels[format]} 的条目，请检查下方原因。`,
                   `No entries can be exported to ${labels[format]}. Check the reasons below.`)} />
@@ -200,7 +213,7 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
                 {formats.map(f => <strong key={f} className={format === f ? 'sub-selected' : ''}>{labels[f]} · {count(f)}</strong>)}
               </div>
               <PagedRows key={`${query}:${omissions}:${format}`} rows={filtered}
-                render={(row, index) => <PreviewRow key={index} row={row} labels={labels} />} />
+                render={(row, index) => <PreviewRow key={index} row={row} labels={labels} formats={formats} />} />
               <div className="sub-meta">{tx('按 Host 地址展开统计。勾选表示已生成该格式，不代表连接测试通过。筛选仅影响预览。',
                 'Counts include expanded Host addresses. A check means generated, not tested for connectivity. Filters only affect this view.')}</div>
             </div>

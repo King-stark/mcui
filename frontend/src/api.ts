@@ -571,6 +571,9 @@ export interface SubscriptionPreviewRow {
   raw: PreviewResult;
   clash: PreviewResult;
   singbox: PreviewResult;
+  surge: PreviewResult;
+  loon: PreviewResult;
+  qx: PreviewResult;
 }
 
 export interface SubscriptionBundle {

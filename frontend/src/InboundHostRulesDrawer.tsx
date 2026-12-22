@@ -501,6 +501,9 @@ export default function InboundHostRulesDrawer({ inbound, onClose }: HostRulesDr
                   { value: 'raw', label: 'Raw / Base64' },
                   { value: 'clash', label: 'Clash / Mihomo' },
                   { value: 'singbox', label: 'sing-box JSON' },
+                  { value: 'surge', label: 'Surge' },
+                  { value: 'loon', label: 'Loon' },
+                  { value: 'qx', label: 'Quantumult X' },
                 ]}
               />
             </Form.Item>

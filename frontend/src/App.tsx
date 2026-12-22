@@ -32,6 +32,7 @@ import {
   SettingOutlined,
   SunOutlined,
   TeamOutlined,
+  SnippetsOutlined,
 } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -46,6 +47,7 @@ const loadAgentBatchPage = () => import('./AgentBatchPage');
 const loadNodesPage = () => import('./NodesPage');
 const loadInboundsPage = () => import('./InboundsPage');
 const loadRoutingPage = () => import('./RoutingPage');
+const loadSubscriptionsPage = () => import('./SubscriptionsPage');
 const loadClientsPage = () => import('./ClientsPage');
 const loadSettingsPage = () => import('./SettingsPage');
 const loadCertificatesPage = () => import('./CertificatesPage');
@@ -56,6 +58,7 @@ const AgentBatchPage = lazy(loadAgentBatchPage);
 const NodesPage = lazy(loadNodesPage);
 const InboundsPage = lazy(loadInboundsPage);
 const RoutingPage = lazy(loadRoutingPage);
+const SubscriptionsPage = lazy(loadSubscriptionsPage);
 const ClientsPage = lazy(loadClientsPage);
 const SettingsPage = lazy(loadSettingsPage);
 const CertificatesPage = lazy(loadCertificatesPage);
@@ -68,6 +71,7 @@ const routePrefetchers: Record<string, () => Promise<unknown>> = {
   '/inbounds': loadInboundsPage,
   '/routing': loadRoutingPage,
   '/clients': loadClientsPage,
+  '/subscriptions': loadSubscriptionsPage,
   '/certificates': loadCertificatesPage,
   '/settings': loadSettingsPage,
 };
@@ -136,6 +140,13 @@ function buildNavRoutes(tx: (zh: string, en: string) => string): NavRouteMeta[] 
       icon: <TeamOutlined />,
     },
     {
+      key: '/subscriptions',
+      path: '/subscriptions',
+      label: tx('订阅中心', 'Subscriptions'),
+      subtitle: tx('管理节点组、订阅方案与输出模板', 'Manage groups, subscription profiles and output templates'),
+      icon: <SnippetsOutlined />,
+    },
+    {
       key: '/certificates',
       path: '/certificates',
       label: tx('证书管理', 'Certificates'),
@@ -171,6 +182,7 @@ function resolveNavKey(pathname: string): string {
   if (pathname.startsWith('/inbounds')) return '/inbounds';
   if (pathname.startsWith('/routing')) return '/routing';
   if (pathname.startsWith('/singbox-routing')) return '/routing';
+  if (pathname.startsWith('/subscriptions')) return '/subscriptions';
   if (pathname.startsWith('/clients')) return '/clients';
   if (pathname.startsWith('/certificates')) return '/certificates';
   if (pathname.startsWith('/settings')) return '/settings';
@@ -666,6 +678,7 @@ export default function App() {
                   element={<RoutingPage onDirtyChange={handleRoutingDirtyChange} />}
                 />
                 <Route path="/singbox-routing" element={<LegacySingboxRouting />} />
+                <Route path="/subscriptions" element={<SubscriptionsPage />} />
                 <Route path="/clients" element={<ClientsPage />} />
                 <Route path="/certificates" element={<CertificatesPage />} />
                 <Route
