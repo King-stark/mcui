@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { Alert, Button, Checkbox, Empty, Input, Modal, Pagination, Select, Skeleton, Switch, Tabs, Tag, Typography, message } from 'antd';
 import { CheckCircleFilled, CopyOutlined, DownloadOutlined, ReloadOutlined, SearchOutlined, SwapOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import type { Profile } from './subscriptions/model';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   apiRequest, copyToClipboard, type ClientItem, type PreviewResult, type ShareLinkItem,
@@ -14,6 +16,22 @@ const autoFormats = ['raw', 'clash', 'singbox'] as const;
 const listFormats = ['surge', 'loon', 'qx'] as const;
 type Format = typeof autoFormats[number] | typeof listFormats[number];
 const pageSize = 8;
+
+function selectDefaults(profiles: Profile[]) {
+  return new Map((profiles ?? []).filter(p => p.isDefault).map(p => [p.clientId, p]));
+}
+
+export function useDefaultProfiles() {
+  return useQuery({
+    queryKey: ['subscription-profiles'],
+    queryFn: ({ signal }) => apiRequest<Profile[]>('/api/subscriptions/profiles', { signal }),
+    select: selectDefaults,
+  });
+}
+
+function inboundLabel(id: number, tx: TxFn) {
+  return id > 0 ? `#${id}` : tx('远程订阅', 'Remote subscription');
+}
 
 async function copy(value: string, tx: TxFn) {
   try {
@@ -52,10 +70,13 @@ function NodeLink({ item }: { item: ShareLinkItem }) {
     <div className="code-box sub-node">
       <div className="client-share-link-header">
         <div className="client-share-link-details">
-          <strong>{item.inboundRemark || `#${item.inboundId}`}</strong>
-          <Tag className="client-share-node-tag">{item.nodeName}</Tag>
+          <strong>{item.inboundRemark || inboundLabel(item.inboundId, tx)}</strong>
+          {item.nodeName && <Tag className="client-share-node-tag">{item.nodeName}</Tag>}
+          {item.inboundId <= 0 && item.inboundRemark && <Tag>{tx('远程订阅', 'Remote subscription')}</Tag>}
           {item.coreType && <Tag color={core.tagColor}>{core.name}</Tag>}
-          <Typography.Text type="secondary">{formatProtocolLabel(item.protocol)} :{item.port}</Typography.Text>
+          <Typography.Text type="secondary">
+            {formatProtocolLabel(item.protocol || '')}{item.port > 0 ? ` :${item.port}` : ''}
+          </Typography.Text>
         </div>
         {config && item.link && (
           <Button size="small" icon={<SwapOutlined />} onClick={() => setConfigMode(!configMode)}>
@@ -97,8 +118,8 @@ function PreviewRow({ row, labels, formats }: {
   return (
     <div className="sub-preview-row">
       <div>
-        <strong>{row.name || `#${row.inboundId}`}</strong>
-        <div className="sub-meta">{[row.nodeName, formatProtocolLabel(row.protocol), `#${row.inboundId}`].filter(Boolean).join(' · ')}</div>
+        <strong>{row.name || inboundLabel(row.inboundId, tx)}</strong>
+        <div className="sub-meta">{[row.nodeName, formatProtocolLabel(row.protocol || ''), row.name && inboundLabel(row.inboundId, tx)].filter(Boolean).join(' · ')}</div>
       </div>
       {common ? <span className="sub-omission">{reasons[first]}</span> : formats.map((format) => (
         <span key={format} className="sub-result">
@@ -125,6 +146,12 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
   const [search, setSearch] = useState('');
   const [omissions, setOmissions] = useState(false);
   const [tab, setTab] = useState('preview');
+  const profiles = useDefaultProfiles();
+  const profile = profiles.data?.get(client.id);
+  const profileLabel = profiles.isPending ? tx('正在加载默认方案…', 'Loading default profile…')
+    : profiles.isError ? tx('无法加载默认方案', 'Could not load the default profile')
+    : profile ? tx(`原订阅地址使用默认方案：${profile.name}`, `Default profile for this URL: ${profile.name}`)
+    : tx('未设默认方案，原订阅地址使用全部授权入站。', 'No default profile. This URL uses all authorized inbounds.');
   const { data, isPending, isError, isFetching, refetch } = useQuery({
     queryKey: ['subscription-preview', client.id, suffix],
     queryFn: ({ signal }) => apiRequest<SubscriptionBundle>(
@@ -146,14 +173,16 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
   const count = (f: Format) => rows.filter(row => row[f] === 'included').length;
   const query = search.trim().toLowerCase();
   const matches = (row: SubscriptionPreviewRow) =>
-    [row.name, row.nodeName, formatProtocolLabel(row.protocol), `#${row.inboundId}`].join(' ').toLowerCase().includes(query);
+    [row.name, row.nodeName, formatProtocolLabel(row.protocol || ''), inboundLabel(row.inboundId, tx)].join(' ').toLowerCase().includes(query);
   const filtered = rows.filter(row => matches(row) && (!omissions || (format === 'auto'
     ? formats.some(f => row[f] !== 'included') : row[format] !== 'included')));
   const selectedCount = format === 'auto' ? null : count(format);
   // A sing-box-only entry has no exportable per-node text. Never offer an empty copy button.
   const links = (data?.linkItems ?? []).filter(item => item.link || item.clashConfig || item.yamabikoConfig);
   const notices = {
-    active: tx('尚未绑定入站，请先编辑客户端并分配入站。', 'Edit the client and assign inbounds first.'),
+    active: profiles.isSuccess && !profile && !client.inboundIds?.length
+      ? tx('尚未绑定入站，请先编辑客户端并分配入站。', 'Edit the client and assign inbounds first.')
+      : tx('当前没有订阅条目，请检查订阅方案和入站授权。', 'No subscription entries. Check the profile and inbound authorizations.'),
     disabled: tx('客户端已停用，不输出订阅节点。', 'This client is disabled. No nodes are exported.'),
     expired: tx('客户端已过期，不输出订阅节点。', 'This client has expired. No nodes are exported.'),
     exhausted: tx('流量已用尽，不输出订阅节点。', 'Traffic quota exhausted. No nodes are exported.'),
@@ -165,6 +194,10 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
       <div className="sub-hero">
         <div className="sub-qr"><QRCodeSVG value={url} size={128} marginSize={4} title={tx('订阅二维码', 'Subscription QR code')} /></div>
         <div className="sub-controls">
+          <div className="sub-actions">
+            <span style={{ overflowWrap: 'anywhere' }}>{profileLabel}</span>
+            <Link to={`/subscriptions?clientId=${client.id}`}>{tx('管理订阅方案', 'Manage profiles')}</Link>
+          </div>
           <div className="sub-actions">
             <Select aria-label={tx('订阅格式', 'Subscription format')} value={format} onChange={setFormat}
               options={[
@@ -181,16 +214,18 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
             <Switch id="sub-suffix" checked={suffix} onChange={setSuffix} size="small" />
             <label htmlFor="sub-suffix">{tx('重名入站添加节点名后缀', 'Append node names to duplicate remarks')}</label>
             <Button type="text" size="small" icon={<ReloadOutlined />} aria-label={reload} title={reload}
-              loading={isFetching} onClick={() => refetch()} />
+              loading={isFetching || profiles.isFetching} onClick={() => { refetch(); profiles.refetch(); }} />
           </div>
         </div>
       </div>
-      {isPending ? <Skeleton active /> : isError || !preview ? (
+      {profiles.isSuccess && profile?.enabled === false ? (
+        <Alert showIcon type="warning" title={tx('默认方案已停用，原订阅地址不输出任何条目。', 'The default profile is disabled. This URL returns no entries.')} />
+      ) : isPending ? <Skeleton active /> : isError || !preview ? (
         <Alert showIcon type="error" title={tx('无法加载预览', 'Could not load preview')}
           action={<Button size="small" onClick={() => refetch()}>{tx('重试', 'Retry')}</Button>} />
-      ) : !rows.length ? <Alert showIcon type="info" title={notices[preview.status]} /> : (
-        <Tabs activeKey={links.length ? tab : 'preview'} onChange={setTab} items={[
-          { key: 'preview', label: tx('格式对比', 'Formats'), children: (
+      ) : !rows.length && (preview.status !== 'active' || !links.length) ? <Alert showIcon type="info" title={notices[preview.status]} /> : (
+        <Tabs activeKey={!rows.length ? 'links' : links.length ? tab : 'preview'} onChange={setTab} items={[
+          { key: 'preview', label: tx('格式对比', 'Formats'), disabled: !rows.length, children: (
             <div className="sub-rows">
               {showLists && (
                 <div className="sub-meta">{tx('仅输出兼容的节点列表，不包含分流规则或策略组。自动识别不会选择这些格式。',
@@ -220,7 +255,7 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
           ) },
           { key: 'links', label: tx(`单节点分享 (${links.length})`, `Node links (${links.length})`), disabled: !links.length, children: (
             <div className="sub-rows">
-              {links.some(item => item.protocol === 'tsubasa') && (
+              {links.some(item => item.yamabikoConfig) && (
                 <Alert type="info" showIcon title={tx('首次使用请下载 Yamabiko TOML。tsubasa:// 不含隧道地址和 FEC 设置。',
                   'Download Yamabiko TOML for first use. tsubasa:// omits tunnel addresses and FEC settings.')} />
               )}

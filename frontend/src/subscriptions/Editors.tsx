@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, Button, Drawer, Form, Input, Select, Switch, message } from 'antd';
-import { EyeOutlined } from '@ant-design/icons';
+import { Alert, Button, Drawer, Form, Input, Select, Switch, Tabs, message } from 'antd';
+import { ArrowDownOutlined, ArrowUpOutlined, CloseOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
 import { formatInboundPort, formatProtocolLabel } from '../cores';
 import { useI18n } from '../i18n';
 import { profileDraft, useSubscriptionMutation, type Catalog, type Group, type Profile, type ProfileOptions } from './model';
@@ -85,13 +85,43 @@ export function GroupEditor({ group, inbounds, refs, onClose }: {
   );
 }
 
+function RenameRules({ rules, onChange }: {
+  rules: ProfileOptions['renameRules']; onChange: (rules: ProfileOptions['renameRules']) => void;
+}) {
+  const { tx } = useI18n();
+  function move(index: number, offset: number) {
+    const next = [...rules];
+    next.splice(index + offset, 0, ...next.splice(index, 1));
+    onChange(next);
+  }
+  return <Form.Item label={tx('重命名规则（Go 正则，按顺序应用）', 'Rename rules (Go regex, applied in order)')}>
+    <div className="sub-rows">
+      {rules.map((rule, i) => <div className="sc-rule" key={i}>
+        <Input placeholder={tx('匹配，如 ^Tokyo-(.*)$', 'Pattern, e.g. ^Tokyo-(.*)$')} value={rule.pattern}
+          aria-label={tx(`规则 ${i + 1}`, `Pattern ${i + 1}`)} onChange={e => onChange(rules.map((r, j) => j === i ? { ...r, pattern: e.target.value } : r))} />
+        <Input placeholder={tx('替换为，如 JP-$1', 'Replacement, e.g. JP-$1')} value={rule.replacement}
+          aria-label={tx(`替换 ${i + 1}`, `Replacement ${i + 1}`)} onChange={e => onChange(rules.map((r, j) => j === i ? { ...r, replacement: e.target.value } : r))} />
+        <div>
+          <Button type="text" size="small" aria-label={tx('上移', 'Move up')} disabled={!i} icon={<ArrowUpOutlined />} onClick={() => move(i, -1)} />
+          <Button type="text" size="small" aria-label={tx('下移', 'Move down')} disabled={i === rules.length - 1} icon={<ArrowDownOutlined />} onClick={() => move(i, 1)} />
+          <Button type="text" size="small" danger aria-label={tx('移除', 'Remove')} icon={<CloseOutlined />} onClick={() => onChange(rules.filter((_, j) => i !== j))} />
+        </div>
+      </div>)}
+      <Button type="dashed" icon={<PlusOutlined />} disabled={rules.length >= 32} onClick={() => onChange([...rules, { pattern: '', replacement: '' }])}>
+        {tx('添加规则', 'Add rule')} · {rules.length}/32
+      </Button>
+    </div>
+  </Form.Item>;
+}
+
 function OptionsEditor({ options, onChange, catalog }: {
   options: ProfileOptions; onChange: (patch: Partial<ProfileOptions>) => void; catalog: Catalog;
 }) {
   const { tx } = useI18n();
-  const protocols = [...new Set([...catalog.inbounds.map(ib => ib.protocol), ...options.protocols])].sort();
+  const remoteProtocols = catalog.remotes.length ? ['vless', 'vmess', 'trojan', 'hysteria', 'hysteria2', 'tuic', 'shadowsocks', 'anytls', 'socks', 'http', 'mieru'] : [];
+  const protocols = [...new Set([...catalog.inbounds.map(ib => ib.protocol), ...remoteProtocols, ...options.protocols])].sort();
   const regions = [...new Set(catalog.groups.map(g => g.region).filter(Boolean))].sort();
-  const text = (key: 'include' | 'exclude' | 'renamePattern' | 'renameReplacement' | 'prefix' | 'suffix', label: string, placeholder?: string) => (
+  const text = (key: 'include' | 'exclude' | 'prefix' | 'suffix', label: string, placeholder?: string) => (
     <Form.Item htmlFor={`sc-${key}`} label={label}>
       <Input id={`sc-${key}`} value={options[key]} allowClear placeholder={placeholder} onChange={e => onChange({ [key]: e.target.value })} />
     </Form.Item>
@@ -115,14 +145,13 @@ function OptionsEditor({ options, onChange, catalog }: {
       </Form.Item>
     </div>
     <h4>{tx('名称和排序', 'Names and order')}</h4>
+    <RenameRules rules={options.renameRules} onChange={renameRules => onChange({ renameRules })} />
     <div className="mcui-form-grid-2">
-      {text('renamePattern', tx('重命名规则（Go 正则）', 'Rename pattern (Go regex)'), '^Tokyo-(.*)$')}
-      {text('renameReplacement', tx('替换为', 'Replacement'), 'JP-$1')}
       {text('prefix', tx('前缀', 'Prefix'))}
       {text('suffix', tx('后缀', 'Suffix'))}
       <Form.Item label={tx('排序方式', 'Sort by')} htmlFor="sc-sort">
         <Select id="sc-sort" value={options.sort} onChange={sort => onChange({ sort })} options={[
-          { value: 'group', label: tx('分组及入站顺序', 'Group and inbound order') },
+          { value: 'group', label: tx('来源顺序', 'Source order') },
           { value: 'name', label: tx('名称', 'Name') }, { value: 'region', label: tx('地区', 'Region') },
           { value: 'protocol', label: tx('协议', 'Protocol') },
         ]} />
@@ -134,20 +163,22 @@ function OptionsEditor({ options, onChange, catalog }: {
   </>;
 }
 
-export function ProfileEditor({ profile, catalog, onClose }: {
-  profile?: Profile; catalog: Catalog; onClose: () => void;
+export function ProfileEditor({ profile, catalog, initialClientId, onClose }: {
+  initialClientId: number; profile?: Profile; catalog: Catalog; onClose: () => void;
 }) {
   const { tx } = useI18n();
-  const [draft, setDraft] = useState(() => profileDraft(profile));
+  const [draft, setDraft] = useState(() => profile ? profileDraft(profile) : { ...profileDraft(), clientId: initialClientId });
   const [submitted, setSubmitted] = useState(false);
   const [preview, setPreview] = useState(false);
-  const { clients, groups, templates } = catalog;
+  const { clients, groups, templates, remotes, inbounds } = catalog;
+  const currentDefault = catalog.profiles.find(p => p.clientId === draft.clientId && p.isDefault);
   const client = clients.find(c => c.id === draft.clientId);
   const template = templates.find(t => t.id === draft.templateId);
   const authorized = new Set(client?.inboundIds);
   const selected = new Set(draft.groupIds);
   const selectedGroups = groups.filter(g => selected.has(g.id));
-  const candidates = new Set(selectedGroups.flatMap(g => g.inboundIds ?? []));
+  const candidates = new Set([...selectedGroups.flatMap(g => g.inboundIds ?? []), ...draft.inboundIds]);
+  if (draft.followClient) authorized.forEach(id => candidates.add(id));
   const count = [...candidates].filter(id => authorized.has(id)).length;
   const save = useSubscriptionMutation('profiles', () => {
     message.success(tx('订阅已保存', 'Profile saved'));
@@ -155,11 +186,15 @@ export function ProfileEditor({ profile, catalog, onClose }: {
   });
   const error = !draft.name.trim() ? tx('请输入订阅名称', 'Enter a profile name')
     : !client ? tx('请选择有效客户端', 'Select an existing client')
-    : !draft.groupIds.length ? tx('请至少选择一个分组', 'Select at least one group')
+    : !draft.followClient && !draft.groupIds.length && !draft.inboundIds.length && !draft.remoteIds.length
+      ? tx('请至少选择一个来源，或跟随客户端授权', 'Select a source or follow client access')
+    : draft.remoteIds.length > 8 ? tx('最多选择 8 个远程订阅', 'Select up to 8 remote subscriptions')
+    : draft.remoteIds.some(id => !remotes.some(r => r.id === id)) ? tx('请移除失效的远程订阅', 'Remove missing remote subscriptions')
+    : draft.inboundIds.some(id => !inbounds.some(ib => ib.id === id)) ? tx('请移除失效的入站', 'Remove missing inbounds')
     : selectedGroups.length !== selected.size ? tx('请移除已失效的分组', 'Remove missing groups')
     : draft.templateId && !template ? tx('请选择有效模板或内置默认值', 'Choose a valid template or built-in defaults')
     : draft.options.regions.some(r => !regionCode.test(r)) ? tx('地区须为两个大写英文字母', 'Use two-letter uppercase region codes')
-    : draft.options.renameReplacement && !draft.options.renamePattern ? tx('请输入重命名规则', 'Enter a rename pattern') : undefined;
+    : draft.options.renameRules.some(rule => !rule.pattern) ? tx('请输入重命名规则', 'Enter a rename pattern') : undefined;
   const payload = { ...draft, name: draft.name.trim() };
   function submit(previewOnly: boolean) {
     setSubmitted(true);
@@ -178,25 +213,53 @@ export function ProfileEditor({ profile, catalog, onClose }: {
         <Form.Item label={tx('客户端', 'Client')} htmlFor="sc-client" required>
           <Select id="sc-client" showSearch={{ optionFilterProp: 'label' }} disabled={!!profile}
             placeholder={tx('选择客户端，保存后不可更改', 'Choose a client (cannot be changed later)')}
-            value={draft.clientId || undefined} onChange={clientId => setDraft({ ...draft, clientId })}
+            value={draft.clientId || undefined} onChange={clientId => setDraft({ ...draft, clientId, isDefault: false, inboundIds: [] })}
             options={clients.map(c => ({ value: c.id, label: `${c.email} · #${c.id}${c.enable ? '' : tx('（停用）', ' (disabled)')}` }))} />
         </Form.Item>
         <Form.Item label={tx('启用', 'Enabled')} htmlFor="sc-enabled">
           <Switch id="sc-enabled" checked={draft.enabled} onChange={enabled => setDraft({ ...draft, enabled })} />
         </Form.Item>
       </div>
+      <Form.Item label={tx('设为客户端默认方案', 'Use for the original client subscription')} htmlFor="sc-default"
+        extra={tx('启用后原地址使用本方案；停用默认方案时原地址不输出节点。取消默认将恢复全部授权入站。',
+          'The original URL uses this profile. Disabling a default returns no nodes. Unsetting it restores all authorized inbounds.')}>
+        <Switch id="sc-default" checked={draft.isDefault} onChange={isDefault => setDraft({ ...draft, isDefault })} />
+      </Form.Item>
+      {draft.isDefault && currentDefault && currentDefault.id !== profile?.id && <Alert showIcon type="warning"
+        title={tx(`将替换当前默认方案：${currentDefault.name}`, `Replaces current default: ${currentDefault.name}`)} />}
+      <h4>{tx('订阅来源', 'Subscription sources')}</h4>
       <div className="mcui-accent-banner">
-        {tx('分组不会授予权限。仅输出客户端已授权的入站，重复入站以首次出现的分组顺序和地区为准。',
-          'Groups never grant access. Only inbounds already assigned to the client are eligible. The first occurrence sets the order and region.')}
-        {client && !!selected.size && <div><strong>{tx(`筛选前：${count} / ${candidates.size} 个入站已授权`,
-          `Before filters: ${count} of ${candidates.size} inbounds authorized`)}</strong></div>}
+        <div className="mcui-inline-row">
+          <Switch id="sc-follow" checked={draft.followClient} onChange={followClient => setDraft({ ...draft, followClient })} />
+          <label htmlFor="sc-follow">{tx('跟随客户端全部授权入站', 'Follow all authorized inbounds')}</label>
+        </div>
+        {tx('本地只输出已授权入站。先按分组、单节点顺序去重，跟随时再补齐其他授权入站，最后追加远程订阅。',
+          'Only authorized local inbounds are included. Groups come first, then individual inbounds, remaining authorizations if enabled, and remote subscriptions.')}
+        {client && <div><strong>{tx(`筛选前：${count} / ${candidates.size} 个本地入站已授权`,
+          `Before filters: ${count} of ${candidates.size} local inbounds authorized`)}</strong></div>}
       </div>
-      <h4>{tx('分组顺序（至少一个）', 'Group order (at least one)')}</h4>
-      {!groups.length && <p>{tx('请先在分组页新建分组。', 'Create a group on the Groups tab first.')}</p>}
-      <OrderedPicker choices={groups.map(g => ({
-        id: g.id, name: g.name, detail: [g.region, tx(`${g.inboundIds?.length ?? 0} 个入站`, `${g.inboundIds?.length ?? 0} inbounds`)].filter(Boolean).join(' · '),
-      }))} value={draft.groupIds} onChange={groupIds => setDraft({ ...draft, groupIds })}
-        placeholder={tx('搜索分组、地区或 ID', 'Search groups, region or ID')} />
+      <Tabs defaultActiveKey={draft.groupIds.length ? 'groups' : draft.remoteIds.length && !draft.inboundIds.length ? 'remotes' : 'individual'} items={[
+        { key: 'individual', label: tx('单节点', 'Individual') + ` · ${draft.inboundIds.length}`, children:
+          <OrderedPicker choices={inbounds.filter(ib => authorized.has(ib.id) || draft.inboundIds.includes(ib.id)).map(ib => {
+            const node = { id: ib.nodeId, name: ib.nodeName || `#${ib.nodeId}` };
+            const detail = [node.name, formatProtocolLabel(ib.protocol), formatInboundPort(ib),
+              !authorized.has(ib.id) && tx('未授权', 'Not authorized'), !ib.enable && tx('停用', 'Disabled')].filter(Boolean).join(' · ');
+            return { id: ib.id, name: ib.remark || ib.tag || `#${ib.id}`, node, detail };
+          })} value={draft.inboundIds} onChange={inboundIds => setDraft({ ...draft, inboundIds })}
+            placeholder={tx('按节点、协议或名称查找已授权入站', 'Search authorized inbounds by node, protocol or name')} /> },
+        { key: 'groups', label: tx('分组', 'Groups') + ` · ${draft.groupIds.length}`, children:
+          <OrderedPicker choices={groups.map(g => ({
+            id: g.id, name: g.name, detail: [g.region, tx(`${g.inboundIds?.length ?? 0} 个入站`, `${g.inboundIds?.length ?? 0} inbounds`)].filter(Boolean).join(' · '),
+          }))} value={draft.groupIds} onChange={groupIds => setDraft({ ...draft, groupIds })}
+            placeholder={tx('搜索分组、地区或 ID', 'Search groups, region or ID')} /> },
+        { key: 'remotes', label: tx('远程订阅', 'Remote') + ` · ${draft.remoteIds.length}`, children: <>
+          <p className="sub-meta">{tx('最多 8 个。会向客户端分发上游凭据，不受本地入站授权限制；上游流量不计入面板。',
+            'Up to 8. Shares upstream credentials independently of local bindings. Upstream usage is not metered here.')}</p>
+          <OrderedPicker choices={remotes.map(r => ({ id: r.id, name: r.name, detail: tx(`${r.count} 个节点`, `${r.count} nodes`) }))}
+            value={draft.remoteIds} onChange={remoteIds => setDraft({ ...draft, remoteIds })}
+            placeholder={tx('搜索已添加的远程订阅', 'Search saved remote subscriptions')} />
+        </> },
+      ]} />
       <OptionsEditor catalog={catalog} options={draft.options}
         onChange={patch => setDraft({ ...draft, options: { ...draft.options, ...patch } })} />
       <Form.Item label={tx('输出模板（可选）', 'Output template (optional)')} htmlFor="sc-template"
@@ -208,7 +271,14 @@ export function ProfileEditor({ profile, catalog, onClose }: {
             ...(draft.templateId && !template ? [{ value: draft.templateId, disabled: true, label: tx(`模板已失效 #${draft.templateId}`, `Missing template #${draft.templateId}`) }] : []),
           ]} />
       </Form.Item>
-      {preview && <PreviewModal draft={payload} initialFormat={template?.format} onClose={() => setPreview(false)} />}
+      <Form.Item label={tx('Clash / Mihomo 自定义覆写（YAML）', 'Clash / Mihomo override (YAML)')} htmlFor="sc-override"
+        extra={tx('最多 16 KiB。支持端口、模式、DNS、hosts 等。prepend-rules 插入规则，rules 替换规则；不能改写代理和策略组。',
+          'Max 16 KiB. Supports ports, mode, DNS, hosts and more. Use prepend-rules to insert or rules to replace rules. Proxies and groups are protected.')}>
+        <Input.TextArea id="sc-override" className="mono" autoSize={{ minRows: 4, maxRows: 14 }} spellCheck={false}
+          placeholder={'ipv6: true\nprepend-rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT'} value={draft.options.clashOverride}
+          onChange={e => setDraft({ ...draft, options: { ...draft.options, clashOverride: e.target.value } })} />
+      </Form.Item>
+      {preview && <PreviewModal draft={payload} initialFormat={draft.options.clashOverride.trim() ? 'clash' : template?.format} onClose={() => setPreview(false)} />}
     </Editor>
   );
 }

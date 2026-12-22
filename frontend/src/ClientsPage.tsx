@@ -34,9 +34,10 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import ClientTrafficDrawer from './ClientTrafficDrawer';
-import SubscriptionModal from './SubscriptionModal';
+import SubscriptionModal, { useDefaultProfiles } from './SubscriptionModal';
+import type { Group } from './subscriptions/model';
 import dayjs from 'dayjs';
 import {
   apiRequest,
@@ -69,6 +70,51 @@ interface ClientFormValues {
 }
 
 const bytesPerGB = 1024 ** 3;
+
+function GroupInboundPicker({ inboundMap }: { inboundMap: Map<number, InboundItem> }) {
+  const { tx } = useI18n();
+  const form = Form.useFormInstance<ClientFormValues>();
+  const groups = useQuery({
+    queryKey: ['subscription-groups'],
+    queryFn: ({ signal }) => apiRequest<Group[]>('/api/subscriptions/groups', { signal }),
+    staleTime: 0,
+  });
+  if (groups.isError) {
+    return <div>{tx('无法加载订阅分组', 'Could not load subscription groups')}
+      <Button size="small" type="link" onClick={() => groups.refetch()}>{tx('重试', 'Retry')}</Button>
+    </div>;
+  }
+  const options = (groups.data ?? []).map(group => {
+    const ids = [...new Set(group.inboundIds)].filter(id => id > 0 && inboundMap.has(id));
+    return { label: `${group.name} (${ids.length})`, value: group.id, ids, disabled: !ids.length };
+  });
+  const append = (ids: number[]) => {
+    const current: number[] = form.getFieldValue('inboundIds') ?? [];
+    const selected = new Set(current);
+    const before = selected.size;
+    ids.forEach(id => selected.add(id));
+    const added = selected.size - before;
+    form.setFieldValue('inboundIds', [...selected]);
+    if (!added) {
+      message.info(tx('该分组的入站已全部选中', 'All inbounds in this group are already selected'));
+      return;
+    }
+    message.success(tx(`已追加 ${added} 个入站，保存后生效`, `Added ${added} inbounds. Save to apply.`));
+  };
+  const label = tx('从订阅中心分组追加入站', 'Add inbounds from a subscription group');
+  return (
+    <div style={{ marginTop: 8 }}>
+      <Select<number, typeof options[number]>
+        size="small" showSearch optionFilterProp="label" value={null} style={{ width: '100%' }}
+        aria-label={label} placeholder={label} options={options} loading={groups.isFetching} disabled={groups.isFetching}
+        notFoundContent={tx('没有匹配的分组', 'No matching groups')}
+        onSelect={(_, option) => append(option.ids)}
+      />
+      {tx('仅一次性复制当前分组成员，后续不随分组变更。保存客户端后生效。',
+        'Copies current members once. Later group changes do not sync. Save the client to apply.')}
+    </div>
+  );
+}
 
 function FlowOverridesField({ inbounds, value = {}, onChange }: {
   inbounds: InboundItem[];
@@ -166,6 +212,7 @@ export default function ClientsPage() {
   const [trafficClient, setTrafficClient] = useState<ClientItem | null>(null);
   const [subClient, setSubClient] = useState<ClientItem | null>(null);
   const [subLogsClient, setSubLogsClient] = useState<ClientItem | null>(null);
+  const profiles = useDefaultProfiles();
   const [form] = Form.useForm<ClientFormValues>();
   const watchedTrafficReset = Form.useWatch('trafficReset', form) ?? 'never';
   const watchedInboundIds = Form.useWatch('inboundIds', form) ?? [];
@@ -221,6 +268,26 @@ export default function ClientsPage() {
     }
     return Array.from(byNode.entries()).map(([label, options]) => ({ label, options }));
   }, [inbounds]);
+
+  const profileLink = (clientId: number) => {
+    const profile = profiles.data?.get(clientId);
+    const manage = tx('管理订阅方案', 'Manage profiles');
+    const label = profiles.isError ? tx('默认方案加载失败', 'Profile unavailable')
+      : profiles.isPending ? manage
+      : !profile ? tx('订阅：全部授权入站', 'Subscription: all authorized inbounds')
+      : profile.enabled ? tx(`默认方案：${profile.name}`, `Default: ${profile.name}`)
+      : tx(`默认方案已停用：${profile.name}`, `Disabled default: ${profile.name}`);
+    const detail = profiles.isSuccess && profile?.enabled === false
+      ? tx('原订阅地址不输出任何条目', 'The original URL returns no entries') : '';
+    return (
+      <Tooltip title={[manage, label, detail].filter(Boolean).join(' · ')}>
+        <Link to={`/subscriptions?clientId=${clientId}`} className="mcui-ellipsis"
+          style={{ fontSize: 12, display: 'block' }} aria-label={`${manage}: ${label}`}>
+          {label}
+        </Link>
+      </Tooltip>
+    );
+  };
 
   const filteredClients = useMemo(() => {
     const q = keyword.trim().toLowerCase();
@@ -310,7 +377,7 @@ export default function ClientsPage() {
   const resetSubIdMutation = useMutation({
     mutationFn: (id: number) => apiRequest<ClientItem>(`/api/clients/${id}/reset-sub-id`, { method: 'POST' }),
     onSuccess: () => {
-      qc.removeQueries({ queryKey: ['subscription-profiles'] });
+      qc.resetQueries({ queryKey: ['subscription-profiles'] });
       qc.invalidateQueries({ queryKey: ['clients'] });
       message.success(tx('订阅 SubID 已重置，旧订阅链接已立即失效', 'Subscription SubID reset; previous links are now invalid'));
     },
@@ -320,7 +387,7 @@ export default function ClientsPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: number) => apiRequest<ConfigSyncResult>(`/api/clients/${id}`, { method: 'DELETE' }),
     onSuccess: (result) => {
-      qc.removeQueries({ queryKey: ['subscription-profiles'] });
+      qc.resetQueries({ queryKey: ['subscription-profiles'] });
       qc.invalidateQueries({ queryKey: ['clients'] });
       qc.invalidateQueries({ queryKey: ['inbounds'] });
       qc.invalidateQueries({ queryKey: ['overview'] });
@@ -457,6 +524,7 @@ export default function ClientsPage() {
                       {v}
                     </div>
                   </Tooltip>
+                  {profileLink(r.id)}
                   {r.comment && (
                     <Tooltip title={r.comment}>
                       <Typography.Text type="secondary" className="mcui-ellipsis" style={{ fontSize: 12, display: 'block' }}>
@@ -741,7 +809,12 @@ export default function ClientsPage() {
                 )}
               </Space>
             }
-            extra={tx('保存后自动下发至所选入站；同节点 Mieru 入站共享用户凭证', 'Synced to selected inbounds on save; Mieru inbounds on the same node share user credentials')}
+            extra={
+              <>
+                {tx('保存后自动下发至所选入站；同节点 Mieru 入站共享用户凭证', 'Synced to selected inbounds on save; Mieru inbounds on the same node share user credentials')}
+                {modalOpen && <GroupInboundPicker inboundMap={inboundMap} />}
+              </>
+            }
           >
             <Select
               mode="multiple"

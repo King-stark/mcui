@@ -123,6 +123,13 @@ button.sc-choice:focus-visible {
   color: var(--mcui-danger);
 }
 
+.sc-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
 .sc-output {
   margin: 0;
   max-height: min(40vh, 360px);
@@ -147,6 +154,7 @@ button.sc-choice:focus-visible {
 }
 
 @media (max-width: 600px) {
+  .sc-rule,
   .sc-entry {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;

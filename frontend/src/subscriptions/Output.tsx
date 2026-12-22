@@ -97,13 +97,13 @@ function Results({ preview, format }: { preview: PreviewResponse['preview']; for
       <Tag color={preview.status === 'active' ? 'success' : 'warning'}>{notices[preview.status] ?? preview.status}</Tag>
       <span>{tx(`已输出 ${included} 条`, `${included} included`)}</span>
     </div>
-    {!rows.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tx('没有匹配的授权入站', 'No matching authorized inbounds')} />}
+    {!rows.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tx('没有匹配的订阅条目', 'No matching entries')} />}
     {rows.slice((current - 1) * pageSize, current * pageSize).map((row, i) => {
       const status = row[format];
       return <div className="sc-result" key={i}>
         <div>
           <strong>{row.name || `#${row.inboundId}`}</strong>
-          <div className="sub-meta">{[row.nodeName, formatProtocolLabel(row.protocol || ''), `#${row.inboundId}`].filter(Boolean).join(' · ')}</div>
+          <div className="sub-meta">{[row.nodeName, formatProtocolLabel(row.protocol || ''), row.inboundId ? `#${row.inboundId}` : tx('远程订阅', 'Remote subscription')].filter(Boolean).join(' · ')}</div>
         </div>
         <Tag color={status === 'included' ? 'success' : 'warning'}>{reasons[status] ?? status}</Tag>
       </div>;

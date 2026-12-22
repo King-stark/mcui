@@ -8,13 +8,22 @@ export interface Group {
   region: string;
 }
 
+export interface Remote {
+  id: number;
+  name: string;
+  count: number;
+  updatedAt: number;
+}
+
 export interface ProfileOptions {
   include: string;
   exclude: string;
   protocols: string[];
   regions: string[];
-  renamePattern: string;
-  renameReplacement: string;
+  renamePattern?: string;
+  renameReplacement?: string;
+  renameRules: { pattern: string; replacement: string }[];
+  clashOverride: string;
   prefix: string;
   suffix: string;
   addFlag: boolean;
@@ -27,6 +36,10 @@ export interface Profile {
   enabled: boolean;
   clientId: number;
   groupIds: number[];
+  inboundIds: number[];
+  remoteIds: number[];
+  followClient: boolean;
+  isDefault: boolean;
   templateId: number;
   shareId: string;
   options: ProfileOptions;
@@ -41,6 +54,8 @@ export interface Template {
 export interface Catalog {
   clients: ClientItem[];
   groups: Group[];
+  profiles: Profile[];
+  remotes: Remote[];
   inbounds: InboundItem[];
   templates: Template[];
 }
@@ -54,11 +69,17 @@ export function profileDraft(profile?: Profile): ProfileDraft {
   const options = profile?.options;
   return {
     name: profile?.name ?? '', enabled: profile?.enabled ?? true, clientId: profile?.clientId ?? 0,
+    inboundIds: [...new Set(profile?.inboundIds)], remoteIds: [...new Set(profile?.remoteIds)],
+    followClient: profile?.followClient ?? false, isDefault: profile?.isDefault ?? false,
     groupIds: [...new Set(profile?.groupIds)], templateId: profile?.templateId ?? 0,
     options: {
       include: options?.include ?? '', exclude: options?.exclude ?? '',
       protocols: options?.protocols ?? [], regions: options?.regions ?? [],
-      renamePattern: options?.renamePattern ?? '', renameReplacement: options?.renameReplacement ?? '',
+      renameRules: [
+        ...(options?.renamePattern ? [{ pattern: options.renamePattern, replacement: options.renameReplacement ?? '' }] : []),
+        ...(options?.renameRules ?? []),
+      ],
+      clashOverride: options?.clashOverride ?? '',
       prefix: options?.prefix ?? '', suffix: options?.suffix ?? '', addFlag: options?.addFlag ?? false,
       sort: options?.sort || 'group',
     },

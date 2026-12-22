@@ -263,36 +263,63 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 
 「订阅中心」（`/subscriptions`）用于给同一客户端分发不同的节点集合和输出格式。**方案只改变订阅输出，不是独立账号。** 各方案共用客户端凭据、流量配额、到期时间和启停状态。停用方案不会撤回已下载的凭据。需要隔离权限或配额时，请创建不同客户端。
 
-### 从分组到分享
+### 从客户端授权到分享
 
-1. 在「客户端」绑定允许访问的入站。在「订阅中心 → 分组」跨节点选择入站、调整顺序，可填写两个大写字母的地区码（如 `JP`）。分组不会创建或修改绑定。
-2. 在「订阅方案」新建订阅，选择客户端和一个或多个分组，按优先级排序，可选筛选条件和一份模板。保存后不能更换所属客户端。编辑复用的分组或模板会影响所有引用方案的后续请求。
+1. 在「客户端」绑定允许访问的入站。本地只有 `ClientInbound` 决定权限。可直接选择入站，或从「订阅中心 → 分组」一次性追加当前成员，去重并保留已有选择，保存客户端后才生效。以后修改分组不会自动增加或撤销授权。
+2. 从客户端列表或订阅预览点击「管理订阅方案」（`/subscriptions?clientId=…`），或在「订阅中心 → 订阅方案」新建。只想复用授权时，勾选「跟随客户端全部授权入站」，无需另建分组。需要子集时，关闭跟随，选择单节点（按入站）或有序分组。还可附加已保存的远程订阅，或仅选远程来源。保存后不能换客户端。
 3. 点击「预览」检查各条目状态与实际输出。草稿按方案启用时的效果渲染，但不绕过客户端状态检查，也不写入配置。**方案预览可能包含真实凭据**，不要公开截图、输出或完整响应。模板编辑器的样例预览则只用虚构数据。
-4. 保存并启用后点击「分享」，选择自动识别或指定格式，复制地址或扫描二维码。默认方案地址为 `/sub/p/{shareId}`，原地址 `/sub/{subId}` 不变。两者都支持自定义 `subPath`、独立订阅监听、`GET` / `HEAD` 和下文的格式参数。方案状态页、`info` 与 `Profile-Web-Page-Url` 仍使用方案地址。
+4. 保存并启用后点击「分享」，选择自动识别或指定格式，复制地址或扫描二维码。方案地址为 `/sub/p/{shareId}`，原客户端地址为 `/sub/{subId}`。两者都支持自定义 `subPath`、独立订阅监听、`GET` / `HEAD` 和格式参数。方案状态页、`info` 与 `Profile-Web-Page-Url` 不泄露原地址。
+
+**默认方案可选。** 未指定时，客户端原地址和预览仍显示全部有效授权入站。设为默认后，原地址和预览使用该方案，包括远程节点、改名、模板和覆写。一个客户端只能有一个默认方案，选择新默认会替换旧默认，不删除旧方案。停用默认方案时原地址不输出节点，不自动扩大范围。删除默认方案前需先取消默认或指定其他方案；**取消默认会恢复全部授权入站**。
 
 `shareId` 由方案 ID 和使用该方案随机密钥对当前客户端 SubID 计算的 HMAC-SHA256 组成，不携带原 SubID。持有地址即可读取订阅，请像密码一样保管。停用或删除方案后该地址返回 404，重新启用同一方案会恢复原地址。重置客户端 SubID 会同时轮换所有方案地址，请重新分发。订阅访问日志的方案标识记录为 `profile`，不写入完整分享码。
 
 ### 输出顺序与筛选
 
-- 先按 `groupIds` 和组内 `inboundIds` 顺序与 `ClientInbound` 取交集。相同入站只取第一次出现的位置和地区，即使首组没有地区或被筛掉也不改用后续组。无交集时不输出节点，不会回退到完整订阅。
-- `options.include` / `exclude` 分别为不区分大小写的包含、排除子串，匹配节点名或入站备注，不是正则。`protocols`、`regions` 是多选数组，空数组表示不限。`sort` 支持 `group`（默认）、`name`（入站备注）、`protocol` 或 `region`，同值保留原顺序。
-- 按 Host 规则展开地址后，对最终显示名应用 Go 正则 `renamePattern` / `renameReplacement`（例如 `^Tokyo-(.*)$` → `JP-$1`），再加 `prefix`、`suffix` 和可选 `addFlag` 地区标记，重名时追加标识。改名不影响授权或连接参数，不执行用户脚本。
+- 按 `groupIds` 和组内顺序、方案的单独 `inboundIds`、跟随模式下其余已授权入站的顺序取本地候选，始终与客户端授权取交集。重复入站只用第一次出现的位置和地区，筛掉后也不补回。无交集不回退。最后按 `remoteIds` 和上游顺序追加远程节点。
+- `options.include` / `exclude` 按不区分大小写的子串匹配本地节点名或入站备注、远程来源名或节点名。`protocols`、`regions` 是多选数组，空数组不限。地区来自分组的两位大写地区码（如 `JP`），指定地区后无地区的条目（含远程）不输出。`sort` 支持 `group`（默认来源顺序）、`name`、`protocol` 或 `region`，同值保留原顺序。
+- 本地 Host 规则展开后，对显示名按顺序执行 `options.renameRules`，例如 `[{"pattern":"^Tokyo-","replacement":"JP-"},{"pattern":"-demo$","replacement":""}]`；第二条使用第一条的结果，替换支持 `$1` 等捕获引用。若替换后为空则保留上一步名称。旧 `renamePattern` / `renameReplacement` 仍有效且先执行。总计最多 32 条，模式与替换分别不超过 256 / 128 字节。最后应用 `prefix`、`suffix`、`addFlag` 和去重标识。改名不修改连接参数。
+
+### 远程订阅
+
+在「远程订阅」保存名称和公网 HTTPS 地址。创建、编辑、手动刷新时由主控拉取；订阅请求只读本地快照，不访问上游。禁止 URL 用户信息、片段、重定向及非公网连接，超时 12 秒，上限 2 MiB、2000 个节点。成功用本次识别的节点替换快照，**不支持的项会跳过**；失败或没有可用节点则保留上次数据。修改影响所有引用方案。
+
+- 明文或 Base64 的 URI 列表（如 `vless://`、`vmess://`、`trojan://`、`ss://`）进入 raw / Base64；Clash YAML 只提取 `proxies` 中支持的节点字段，不导入上游规则、providers 或插件，仅进入 Clash / Mihomo。远程节点不跨格式转换，可在草稿预览核对输出。
+- 只使用可信、允许再分发的来源。选中即向该客户端分享上游节点凭据，**不需要本地入站绑定**，不下发给 Agent。停用、到期或用尽本地配额会停止分发，但无法撤回已下载的上游凭据或计量上游流量。源地址和节点凭据存于数据库与快照，请保护或加密备份。
+
+### Clash / Mihomo 自定义覆写
+
+在方案的 `options.clashOverride` 填写单个 YAML 映射（最多 16 KiB）。在模板之后应用，仅影响 Clash / Mihomo。示例：
+
+```yaml
+ipv6: true
+tcp-concurrent: true
+dns:
+  enable: true
+  nameserver: [1.1.1.1, https://dns.example.org/dns-query]
+prepend-rules:
+  - DOMAIN-SUFFIX,example.org,DIRECT
+```
+
+允许 `mode`、`log-level`、`ipv6`、`unified-delay`、`tcp-concurrent`、`mixed-port`、`port`、`socks-port`、`hosts`（域名映射到 IP）、`dns`（开关、增强模式、fake-ip-range、解析器列表等）。`prepend-rules` 在模板 MATCH 前插入；`rules` 全量替换，两者互斥。支持 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、IP-CIDR、IP-CIDR6、SRC-PORT、DST-PORT、NETWORK，MATCH 仅可出现在替换列表末尾。目标名称需自行与实际策略组对应。拒绝未知项、锚点、别名、重复键、脚本、控制器、providers 和自定义代理或策略组，`allow-lan` 固定为 false。
 
 ### 模板与管理接口
 
 模板只作用于所选格式。未选模板（`templateId: 0`）或请求其他格式时使用内置设置。可在编辑器中恢复默认值：Clash 为 `Proxy` / `7890` / `300` 秒，sing-box 为 `proxy` / `2080` / `180` 秒，默认测速地址均为 `https://www.gstatic.com/generate_204`。测速由导入配置的客户端发起，不是主控请求。
 
-下列接口前缀为 `/api/subscriptions`，只允许管理员会话或 `admin` 令牌。三类资源均支持集合 `GET` 列表、`POST` 新建和 `/{id}` 上的 `PUT` 全量更新、`DELETE` 删除。写操作记入审计日志。
+下列接口前缀为 `/api/subscriptions`，只允许管理员会话或 `admin` 令牌。四类资源均支持集合 `GET` 列表、`POST` 新建和 `/{id}` 上的 `PUT` 全量更新、`DELETE` 删除。写操作记入审计日志。
 
 | 路径 | 字段或用途 |
 | --- | --- |
 | `/groups` | `name`（唯一）、`region`（可空）、`inboundIds`（有序、非空、不重复） |
-| `/profiles` | `name`（同一客户端内唯一）、`clientId`、`enabled`、`groupIds`（有序、非空、不重复）、`options`、`templateId`；响应含 `shareId`，不返回签名密钥 |
+| `/profiles` | `name`（同一客户端内唯一）、`clientId`、`enabled`、`isDefault`、`followClient`、`groupIds`、`inboundIds`、`remoteIds`（最多 8 个）、`options`、`templateId`；三个 ID 数组分别有序、不重复，必须至少有一个来源或启用跟随。响应含 `shareId`，不返回签名密钥 |
+| `/remotes` | `name`（唯一）、`url`（编辑留空保留原地址）；响应只含 `id`、`name`、`count`、`updatedAt`（Unix 毫秒） |
+| `POST /remotes/{id}/refresh` | 手动刷新远程快照，返回元数据 |
 | `/templates` | `name`（唯一）、`format`（`clash` 或 `singbox`）、`groupName`（不可用保留名）、`mixedPort`（1–65535）、`testUrl`（HTTPS 域名和可选简单路径，最多 512 字节）、`intervalSeconds`（30–1800） |
 | `POST /preview?format=raw` | 请求体为方案草稿，返回 `obj.preview` 和 `obj.output`；支持 `raw`（默认）、`clash`、`singbox`、`surge`、`loon`、`qx` |
 | `POST /templates/preview` | 请求体为模板设置，返回样例配置 `obj.content` |
 
-仍被方案引用的分组和模板不能删除，已引用模板不能切换格式（409），停用的方案也算引用。删除客户端会删除其方案；删除入站或节点会从分组移除相关入站，最后一个成员被删除后保留空组。快照包含分组、模板、方案及密钥；恢复不含这些表的旧快照会清空当前订阅中心数据，避免误配到恢复后的客户端。
+仍被方案引用的分组、远程订阅和模板不能删除，已引用模板不能切换格式（409），停用的方案也算引用。删除客户端会删除其方案；删除入站或节点会从分组和单独选择中移除相关入站，最后一个成员被删除后保留空组或空方案，不回退到全部授权。快照包含分组、模板、远程源及缓存、方案和密钥；恢复缺少相关表的旧快照会清空对应数据，避免误配到恢复后的客户端。
 
 ## 订阅格式与 Clash 兼容
 

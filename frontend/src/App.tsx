@@ -143,7 +143,7 @@ function buildNavRoutes(tx: (zh: string, en: string) => string): NavRouteMeta[] 
       key: '/subscriptions',
       path: '/subscriptions',
       label: tx('订阅中心', 'Subscriptions'),
-      subtitle: tx('管理节点组、订阅方案与输出模板', 'Manage groups, subscription profiles and output templates'),
+      subtitle: tx('管理订阅方案、分组、远程订阅与模板', 'Manage profiles, groups, remote subscriptions and templates'),
       icon: <SnippetsOutlined />,
     },
     {
