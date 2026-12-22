@@ -71,7 +71,7 @@ export default function LoginView({ isDark, onToggleTheme, onSuccess }: LoginVie
           width: '100%',
           maxWidth: 400,
           borderRadius: 16,
-          boxShadow: isDark ? '0 20px 48px rgba(0,0,0,0.48)' : '0 18px 42px rgba(15,23,42,0.08)',
+          boxShadow: 'var(--mcui-shadow-md)',
         }}
         styles={{ body: { padding: '32px 28px 28px' } }}
       >

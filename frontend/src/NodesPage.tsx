@@ -14,6 +14,7 @@ import {
   Popconfirm,
   Progress,
   Segmented,
+  Skeleton,
   Space,
   Spin,
   Switch,
@@ -466,7 +467,15 @@ export default function NodesPage() {
         </div>
       </div>
 
-      {nodes.length === 0 && !isLoading ? (
+      {nodes.length === 0 && isLoading ? (
+        <div className="node-grid">
+          {[0, 1, 2].map((key) => (
+            <Card key={key} className="mcui-card" size="small">
+              <Skeleton active paragraph={{ rows: 3 }} />
+            </Card>
+          ))}
+        </div>
+      ) : nodes.length === 0 && !isLoading ? (
         <Card className="mcui-card">
           <Empty description={tx('尚未添加任何节点', 'No nodes yet')}>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
@@ -539,7 +548,7 @@ export default function NodesPage() {
                               type="text"
                               icon={<CloudUploadOutlined />}
                               loading={n.agentUpdateState === 'updating'}
-                              style={{ color: 'var(--ant-color-primary, #2563eb)' }}
+                              style={{ color: 'var(--mcui-accent)' }}
                             />
                           </Tooltip>
                         </Popconfirm>
@@ -606,14 +615,24 @@ export default function NodesPage() {
                         <Typography.Text type="secondary">CPU</Typography.Text>
                         <span className="mono">{n.cpuPercent.toFixed(1)}%</span>
                       </div>
-                      <Progress percent={cpuPct} size="small" showInfo={false} />
+                      <Progress
+                        percent={cpuPct}
+                        size="small"
+                        showInfo={false}
+                        strokeColor={cpuPct >= 85 ? 'var(--mcui-danger)' : cpuPct >= 70 ? 'var(--mcui-warning)' : 'var(--mcui-accent)'}
+                      />
                     </div>
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
                         <Typography.Text type="secondary">{tx('内存', 'Memory')}</Typography.Text>
                         <span className="mono">{memPct}%</span>
                       </div>
-                      <Progress percent={memPct} size="small" showInfo={false} strokeColor="#10b981" />
+                      <Progress
+                        percent={memPct}
+                        size="small"
+                        showInfo={false}
+                        strokeColor={memPct >= 85 ? 'var(--mcui-danger)' : memPct >= 70 ? 'var(--mcui-warning)' : 'var(--mcui-success)'}
+                      />
                     </div>
                   </div>
 

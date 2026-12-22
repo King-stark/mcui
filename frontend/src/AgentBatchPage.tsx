@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Badge, Button, Card, Checkbox, Empty, Input, Modal, Progress, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, Badge, Button, Card, Checkbox, Empty, Input, Modal, Progress, Skeleton, Space, Tag, Typography } from 'antd';
 import { ArrowLeftOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -22,12 +22,29 @@ export default function AgentBatchPage() {
   });
   return (
     <div className="mcui-batch">
-      <div className="mcui-filter-bar">
-        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/nodes')}>{tx('返回节点', 'Back to nodes')}</Button>
-        <Typography.Title level={5} style={{ margin: 0 }}>{tx('批量更新 Agent', 'Batch update Agents')}</Typography.Title>
+      <div className="mcui-page-header">
+        <div className="mcui-page-header-meta">
+          <Typography.Title level={5} style={{ margin: '0 0 2px' }}>
+            {tx('批量更新 Agent', 'Batch update Agents')}
+          </Typography.Title>
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            {tx('筛选目标节点并统一下发远程自更新，实时跟踪各节点状态与失败重试', 'Select eligible nodes, dispatch remote self-updates, and track per-node progress and retries')}
+          </Typography.Text>
+        </div>
+        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/nodes')}>
+          {tx('返回节点', 'Back to nodes')}
+        </Button>
       </div>
       {error && <Alert type="error" showIcon title={error.message} />}
-      {data ? <BatchForm nodes={data} /> : !error && <Spin />}
+      {data ? (
+        <BatchForm nodes={data} />
+      ) : (
+        !error && (
+          <Card className="mcui-card" size="small">
+            <Skeleton active paragraph={{ rows: 5 }} />
+          </Card>
+        )
+      )}
     </div>
   );
 }

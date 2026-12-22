@@ -142,10 +142,11 @@ const LEGACY_THEME_STORAGE_KEY = 'mcui-theme';
 
 const VALID_MODES = new Set<ThemeMode>(['light', 'dark', 'system']);
 const VALID_STYLES = new Set<ThemeStyle>(['flat', '3d']);
-const VALID_PALETTES = new Set<ThemePaletteId>(THEME_PALETTES.map((p) => p.id));
+const VALID_PALETTES = new Set<ThemePaletteId>(['blue', 'emerald', 'violet', 'amber', 'rose', 'slate']);
 
-export function getPaletteMeta(id: ThemePaletteId): ThemePaletteMeta {
-  return THEME_PALETTES.find((p) => p.id === id) ?? THEME_PALETTES[0];
+export function getPaletteMeta(id: ThemePaletteId, tx: TxFn = tr): ThemePaletteMeta {
+  const list = getThemePalettes(tx);
+  return list.find((p) => p.id === id) ?? list[0];
 }
 
 export function loadThemeConfig(): ThemeConfig {
@@ -197,6 +198,7 @@ export function applyThemeToDocument(config: ThemeConfig, resolvedDark: boolean)
   root.setAttribute('data-theme-palette', config.palette);
 
   root.style.setProperty('--mcui-accent', resolvedDark ? palette.darkPrimary : palette.lightPrimary);
+  root.style.setProperty('--mcui-accent-2', palette.secondaryColor);
   root.style.setProperty('--mcui-accent-soft', resolvedDark ? palette.softDark : palette.softLight);
   root.style.setProperty('--mcui-accent-border', resolvedDark ? palette.softBorderDark : palette.softBorderLight);
   root.style.setProperty('--mcui-accent-gradient', palette.gradient);

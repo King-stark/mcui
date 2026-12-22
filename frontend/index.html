@@ -23,6 +23,22 @@
           root.setAttribute('data-theme', dark ? 'dark' : 'light');
           root.setAttribute('data-theme-style', style);
           root.setAttribute('data-theme-palette', palette);
+          var palettes = {
+            blue: ['#2563eb', '#3b82f6', '#0ea5e9', 'rgba(37,99,235,0.09)', 'rgba(59,130,246,0.16)', 'rgba(37,99,235,0.22)', 'rgba(59,130,246,0.34)', 'rgba(37,99,235,0.42)', '#e8f0fe', '#17233b'],
+            emerald: ['#059669', '#10b981', '#14b8a6', 'rgba(5,150,105,0.09)', 'rgba(16,185,129,0.16)', 'rgba(5,150,105,0.22)', 'rgba(16,185,129,0.34)', 'rgba(5,150,105,0.4)', '#e6f7f1', '#102a24'],
+            violet: ['#7c3aed', '#8b5cf6', '#6366f1', 'rgba(124,58,237,0.09)', 'rgba(139,92,246,0.16)', 'rgba(124,58,237,0.22)', 'rgba(139,92,246,0.34)', 'rgba(124,58,237,0.4)', '#f0eafe', '#1e1936'],
+            amber: ['#d97706', '#f59e0b', '#f97316', 'rgba(217,119,6,0.09)', 'rgba(245,158,11,0.16)', 'rgba(217,119,6,0.24)', 'rgba(245,158,11,0.35)', 'rgba(217,119,6,0.4)', '#fef3e2', '#2b1e10'],
+            rose: ['#e11d48', '#f43f5e', '#ec4899', 'rgba(225,29,72,0.09)', 'rgba(244,63,94,0.16)', 'rgba(225,29,72,0.22)', 'rgba(244,63,94,0.34)', 'rgba(225,29,72,0.4)', '#fde8ee', '#2e1420'],
+            slate: ['#334155', '#64748b', '#475569', 'rgba(51,65,85,0.09)', 'rgba(100,116,139,0.2)', 'rgba(51,65,85,0.22)', 'rgba(100,116,139,0.36)', 'rgba(51,65,85,0.38)', '#e8edf3', '#171e2b']
+          };
+          var p = palettes[palette] || palettes.blue;
+          root.style.setProperty('--mcui-accent', dark ? p[1] : p[0]);
+          root.style.setProperty('--mcui-accent-2', p[2]);
+          root.style.setProperty('--mcui-accent-soft', dark ? p[4] : p[3]);
+          root.style.setProperty('--mcui-accent-border', dark ? p[6] : p[5]);
+          root.style.setProperty('--mcui-accent-gradient', 'linear-gradient(135deg, ' + p[0] + ', ' + p[2] + ')');
+          root.style.setProperty('--mcui-accent-shadow', p[7]);
+          root.style.setProperty('--mcui-login-glow', dark ? p[9] : p[8]);
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', dark ? (style === '3d' ? '#090d14' : '#0b0f17') : (style === '3d' ? '#edf1f7' : '#f4f6fa'));
         } catch (e) {}

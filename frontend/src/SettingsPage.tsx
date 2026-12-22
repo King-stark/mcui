@@ -132,7 +132,7 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
     themeConfig.palette === DEFAULT_THEME_CONFIG.palette;
 
   return (
-    <Space orientation="vertical" size={16} style={{ width: '100%', maxWidth: 920 }}>
+    <Space orientation="vertical" size={16} className="mcui-settings-shell">
       <div className="mcui-page-header">
         <div className="mcui-page-header-meta">
           <Typography.Title level={5} style={{ margin: '0 0 2px' }}>
@@ -159,7 +159,7 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
               </Space>
             ),
             children: (
-              <Space orientation="vertical" size={16} style={{ width: '100%', maxWidth: 680 }}>
+              <div className="mcui-settings-general-grid">
                 <Card
         className="mcui-card"
         size="small"
@@ -319,6 +319,7 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
         </Space>
       </Card>
 
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
       <Card className="mcui-card" size="small" title={tx('当前管理员信息', 'Current Admin')}>
         <Descriptions className="mcui-descriptions" size="small" column={{ xs: 1, sm: 2 }}>
           <Descriptions.Item label={tx('账号 ID', 'Account ID')}>#{user.id}</Descriptions.Item>
@@ -387,7 +388,8 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
           )}
         </Space>
       </Card>
-              </Space>
+      </Space>
+              </div>
             ),
           },
           {

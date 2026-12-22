@@ -1,12 +1,14 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   Button,
+  Card,
   ConfigProvider,
   Drawer,
   Grid,
   Layout,
   Menu,
   Result,
+  Skeleton,
   Spin,
   Tooltip,
   Typography,
@@ -395,8 +397,12 @@ export default function App() {
       theme={antdTheme}
     >
       {booting ? (
-        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Spin size="large" />
+        <div className="mcui-boot-screen">
+          <BrandLogo size={44} shadow="0 10px 24px -8px var(--mcui-accent-shadow)" />
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            {tx('正在加载控制面板...', 'Loading MCUI Panel...')}
+          </Typography.Text>
+          <Spin size="small" />
         </div>
       ) : !user ? (
         <Routes>
@@ -511,9 +517,9 @@ export default function App() {
             <Layout.Content className="mcui-content">
               <Suspense
                 fallback={
-                  <div style={{ minHeight: 240, display: 'grid', placeItems: 'center' }}>
-                    <Spin size="large" />
-                  </div>
+                  <Card className="mcui-card" size="small">
+                    <Skeleton active paragraph={{ rows: 6 }} />
+                  </Card>
                 }
               >
                 <Routes>

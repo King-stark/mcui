@@ -500,7 +500,7 @@ export default function ClientsPage() {
                   );
                 }
                 const pct = Math.min(100, Math.round((used / r.totalBytes) * 100));
-                const strokeColor = pct >= 100 ? '#ef4444' : pct >= 80 ? '#f59e0b' : '#2563eb';
+                const strokeColor = pct >= 100 ? 'var(--mcui-danger)' : pct >= 80 ? 'var(--mcui-warning)' : 'var(--mcui-accent)';
                 return (
                   <div>
                     <div className="mono mcui-nowrap" style={{ fontSize: 12 }}>

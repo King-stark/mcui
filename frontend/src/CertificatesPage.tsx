@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Collapse,
   Form,
   Input,
   Modal,
@@ -275,19 +276,39 @@ export default function CertificatesPage() {
       <Alert
         showIcon
         type="info"
-        title={tx('ACME 证书集中签发、双栈 IP 证书与节点下发说明', 'ACME Certificates (Domain & Dual-Stack IP)')}
+        title={tx(
+          '支持 Cloudflare DNS-01（含泛域名）与 HTTP-01（含公网 IPv4/IPv6 双栈短期 IP 证书）；域名到期前 30 天、IP 证书到期前 48 小时自动续期。',
+          'Supports Cloudflare DNS-01 (wildcards) and HTTP-01 (domains & public dual-stack IPv4/IPv6 short-lived certs); auto-renews 30d / 48h before expiry.',
+        )}
         description={
-          <>
-            {tx(
-              'DNS-01 使用 Cloudflare API Token（至少需 Zone Read 与 DNS Edit，支持泛域名）；HTTP-01 会自动向所选在线节点下发临时 80 端口挑战响应（若 80 端口已被反代占用，请将 ',
-              'DNS-01 uses Cloudflare API Token (Zone Read + DNS Edit, supports wildcards); HTTP-01 automatically serves temporary port-80 responses on selected online nodes (or reverse-proxy ',
-            )}
-            <code>/.well-known/acme-challenge/</code>{' '}
-            {tx(
-              '转发到 Master），支持域名或公网 IPv4 / IPv6 双栈 IP 证书（Let’s Encrypt shortlived IP 证书约 6 天有效，到期前 48 小时自动续期；域名证书到期前 30 天自动续期）。',
-              'to Master), supporting domains or public dual-stack IPv4/IPv6 short-lived certificates (auto-renews 48h before expiry for IP certs, 30 days for domains).',
-            )}
-          </>
+          <Collapse
+            ghost
+            size="small"
+            style={{ marginInlineStart: -12 }}
+            items={[
+              {
+                key: 'acme-help',
+                label: (
+                  <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+                    {tx('查看 DNS-01 / HTTP-01 配置要求与反代说明', 'Show DNS-01 / HTTP-01 requirements & reverse-proxy notes')}
+                  </Typography.Text>
+                ),
+                children: (
+                  <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+                    {tx(
+                      'DNS-01 需 Cloudflare API Token（至少 Zone Read 与 DNS Edit）；HTTP-01 会自动向所选在线节点下发临时 80 端口挑战响应，若 80 端口已被反代占用请将 ',
+                      'DNS-01 requires a Cloudflare API Token (Zone Read + DNS Edit); HTTP-01 serves temporary port-80 challenge responses on selected online nodes, or reverse-proxy ',
+                    )}
+                    <code>/.well-known/acme-challenge/</code>{' '}
+                    {tx(
+                      '转发至 Master。Let’s Encrypt shortlived IP 证书约 6 天有效。',
+                      'to Master. Let’s Encrypt short-lived IP certs are valid for ~6 days.',
+                    )}
+                  </Typography.Text>
+                ),
+              },
+            ]}
+          />
         }
       />
 
