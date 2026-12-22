@@ -281,8 +281,9 @@ func BuildClashYAML(bundle *SubscriptionBundle, skipProtocols map[string]bool) s
 		}
 	}
 
+	tpl := renderTemplate(bundle.Template, "clash", proxyNames)
 	var b strings.Builder
-	b.WriteString("mixed-port: 7890\n")
+	fmt.Fprintf(&b, "mixed-port: %d\n", tpl.MixedPort)
 	b.WriteString("allow-lan: false\n")
 	b.WriteString("mode: rule\n")
 	b.WriteString("log-level: info\n")
@@ -292,7 +293,7 @@ func BuildClashYAML(bundle *SubscriptionBundle, skipProtocols map[string]bool) s
 		b.WriteByte('\n')
 	}
 	b.WriteString("proxy-groups:\n")
-	b.WriteString("  - name: Proxy\n")
+	b.WriteString("  - name: " + yamlString(tpl.GroupName) + "\n")
 	b.WriteString("    type: select\n")
 	b.WriteString("    proxies:\n")
 	if len(proxyNames) > 0 {
@@ -305,15 +306,15 @@ func BuildClashYAML(bundle *SubscriptionBundle, skipProtocols map[string]bool) s
 	if len(proxyNames) > 0 {
 		b.WriteString("  - name: Auto\n")
 		b.WriteString("    type: url-test\n")
-		b.WriteString("    url: https://www.gstatic.com/generate_204\n")
-		b.WriteString("    interval: 300\n")
+		b.WriteString("    url: " + tpl.TestURL + "\n")
+		fmt.Fprintf(&b, "    interval: %d\n", tpl.IntervalSeconds)
 		b.WriteString("    proxies:\n")
 		for _, n := range proxyNames {
 			b.WriteString("      - " + n + "\n")
 		}
 	}
 	b.WriteString("rules:\n")
-	b.WriteString("  - MATCH,Proxy\n")
+	b.WriteString("  - MATCH," + tpl.GroupName + "\n")
 	return b.String()
 }
 

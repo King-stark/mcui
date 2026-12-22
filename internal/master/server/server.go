@@ -544,7 +544,7 @@ func (s *Server) matchSubscriptionPath(p string) (string, bool) {
 		return "", false
 	}
 	subID := strings.TrimPrefix(p, prefix)
-	if subID == "" || strings.Contains(subID, "/") {
+	if subID == "" || subID == "p/" || strings.Contains(strings.TrimPrefix(subID, "p/"), "/") {
 		return "", false
 	}
 	return subID, true
@@ -693,6 +693,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/clients/{id}/traffic", s.requireScope(service.TokenScopeReadonly, s.handleClientTraffic))
 	mux.HandleFunc("GET /api/clients/{id}/sub-logs", s.requireScope(service.TokenScopeReadonly, s.handleListClientSubLogs))
 	mux.HandleFunc("GET /api/clients/{id}/links", s.requireAdmin(s.handleGetClientLinks))
+
+	s.registerSubscriptionCatalog(mux)
 
 	// Embedded SPA fallback
 	mux.Handle("/", s.spaHandler())
@@ -1497,7 +1499,7 @@ func (s *Server) handleListInbounds(w http.ResponseWriter, r *http.Request, _ *m
 	if isRestrictedTokenRequest(r) {
 		list = redactInboundsForReadonly(list)
 	}
-	writeJSON(w, http.StatusOK, proto.APIEnvelope[[]model.Inbound]{Success: true, Obj: list})
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[any]{Success: true, Obj: list})
 }
 
 func (s *Server) handleCreateInbound(w http.ResponseWriter, r *http.Request, user *model.User) {
@@ -1636,7 +1638,7 @@ func (s *Server) handleListClients(w http.ResponseWriter, r *http.Request, _ *mo
 	if isRestrictedTokenRequest(r) {
 		list = redactClientsForReadonly(list)
 	}
-	writeJSON(w, http.StatusOK, proto.APIEnvelope[[]model.Client]{Success: true, Obj: list})
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[any]{Success: true, Obj: list})
 }
 
 func (s *Server) handleCreateClient(w http.ResponseWriter, r *http.Request, user *model.User) {
@@ -1734,25 +1736,31 @@ func (s *Server) serveSubscription(w http.ResponseWriter, r *http.Request, subID
 	ip := s.clientIP(r)
 	secCfg := s.getCachedSecuritySettings()
 	format := subscriptionFormat(r)
+	logID := subID
+	subPath := s.effectiveSubPath()
+	if strings.HasPrefix(subID, "p/") {
+		subPath += "/p"
+		logID = "profile"
+	}
 	if !s.allowSubRequest(ip, subID, secCfg.SubRateLimitPerMin, time.Now()) {
 		if secCfg.SubLogEnabled {
-			s.auditSvc.RecordSubAccess(0, subID, "", ip, r.UserAgent(), format, http.StatusTooManyRequests)
+			s.auditSvc.RecordSubAccess(0, logID, "", ip, r.UserAgent(), format, http.StatusTooManyRequests)
 		}
 		w.Header().Set("Retry-After", "60")
 		http.Error(w, "too many subscription requests", http.StatusTooManyRequests)
 		return
 	}
-	bundle, err := s.subSvc.BuildBySubID(subID, r.URL.Query().Get("node_suffix") == "1")
+	bundle, err := s.subSvc.BuildDelivery(subID, format, r.URL.Query().Get("node_suffix") == "1")
 	if err != nil {
 		if secCfg.SubLogEnabled {
-			s.auditSvc.RecordSubAccess(0, subID, "", ip, r.UserAgent(), format, http.StatusNotFound)
+			s.auditSvc.RecordSubAccess(0, logID, "", ip, r.UserAgent(), format, http.StatusNotFound)
 		}
 		http.NotFound(w, r)
 		return
 	}
 	cl := bundle.Client
 	if secCfg.SubLogEnabled {
-		s.auditSvc.RecordSubAccess(cl.ID, cl.SubID, cl.Email, ip, r.UserAgent(), format, http.StatusOK)
+		s.auditSvc.RecordSubAccess(cl.ID, logID, cl.Email, ip, r.UserAgent(), format, http.StatusOK)
 	}
 	var expireSec int64
 	if cl.ExpiryTime > 0 {
@@ -1766,7 +1774,6 @@ func (s *Server) serveSubscription(w http.ResponseWriter, r *http.Request, subID
 	))
 	w.Header().Set("Profile-Title", cl.Email)
 
-	subPath := s.effectiveSubPath()
 	origin := s.subscriptionOrigin(r, secCfg)
 	if format != "html" && format != "info" && origin != "" {
 		w.Header().Set("Profile-Web-Page-Url", origin+subPath+"/"+url.PathEscape(cl.SubID))
@@ -1807,39 +1814,25 @@ func (s *Server) serveSubscription(w http.ResponseWriter, r *http.Request, subID
 			return
 		}
 		_ = json.NewEncoder(w).Encode(info)
-	case "raw":
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	default:
+		switch format {
+		case "clash", "mihomo":
+			w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
+		case "singbox", "sing-box":
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		default:
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		}
 		if r.Method == http.MethodHead {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		_, _ = w.Write([]byte(strings.Join(bundle.Links, "\n")))
-	case "clash", "mihomo":
-		w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
-		if r.Method == http.MethodHead {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		_, _ = w.Write([]byte(sub.BuildClashYAML(bundle, skipProtocols)))
-	case "singbox", "sing-box":
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		rawCfg, err := sub.BuildSingboxConfig(bundle, skipProtocols)
+		output, err := sub.RenderFormat(bundle, format, skipProtocols)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if r.Method == http.MethodHead {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		_, _ = w.Write(rawCfg)
-	default:
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		if r.Method == http.MethodHead {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		_, _ = w.Write([]byte(bundle.RawB64))
+		_, _ = w.Write(output)
 	}
 }
 

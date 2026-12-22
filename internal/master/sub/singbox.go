@@ -2,6 +2,7 @@ package sub
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"github.com/hurried9326/mcui/internal/master/model"
@@ -373,19 +374,24 @@ func BuildSingboxConfig(bundle *SubscriptionBundle, skipProtocols map[string]boo
 	}
 	selectorOutbounds = append(selectorOutbounds, "direct")
 
+	tpl := renderTemplate(bundle.Template, "singbox", nodeTags)
 	outbounds := make([]map[string]any, 0, len(nodeOutbounds)+3)
 	outbounds = append(outbounds, map[string]any{
 		"type":      "selector",
-		"tag":       "proxy",
+		"tag":       tpl.GroupName,
 		"outbounds": selectorOutbounds,
 	})
 	if len(nodeTags) > 0 {
+		interval := strconv.Itoa(tpl.IntervalSeconds) + "s"
+		if tpl.IntervalSeconds%60 == 0 {
+			interval = strconv.Itoa(tpl.IntervalSeconds/60) + "m"
+		}
 		outbounds = append(outbounds, map[string]any{
 			"type":      "urltest",
 			"tag":       "auto",
 			"outbounds": nodeTags,
-			"url":       "https://www.gstatic.com/generate_204",
-			"interval":  "3m",
+			"url":       tpl.TestURL,
+			"interval":  interval,
 		})
 	}
 	outbounds = append(outbounds, nodeOutbounds...)
@@ -401,7 +407,7 @@ func BuildSingboxConfig(bundle *SubscriptionBundle, skipProtocols map[string]boo
 				"type":        "mixed",
 				"tag":         "mixed-in",
 				"listen":      "127.0.0.1",
-				"listen_port": 2080,
+				"listen_port": tpl.MixedPort,
 			},
 		},
 		"outbounds": outbounds,
@@ -410,7 +416,7 @@ func BuildSingboxConfig(bundle *SubscriptionBundle, skipProtocols map[string]boo
 				{"action": "sniff"},
 				{"ip_is_private": true, "outbound": "direct"},
 			},
-			"final": "proxy",
+			"final": tpl.GroupName,
 		},
 	}
 	return json.MarshalIndent(cfg, "", "  ")

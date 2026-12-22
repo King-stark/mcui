@@ -918,6 +918,9 @@ func (s *InboundService) DeleteInbound(ctx context.Context, id uint) (ConfigSync
 		if err := tx.Where("inbound_id = ?", id).Delete(&model.RealityWatch{}).Error; err != nil {
 			return err
 		}
+		if err := detachGroupInbounds(tx, []uint{id}); err != nil {
+			return err
+		}
 		return tx.Delete(&model.Inbound{}, id).Error
 	})
 	if err != nil {

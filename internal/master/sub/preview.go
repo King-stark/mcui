@@ -20,13 +20,16 @@ type PreviewEntry struct {
 	Raw       string             `json:"raw"`
 	Clash     string             `json:"clash"`
 	Singbox   string             `json:"singbox"`
+	Surge     string             `json:"surge"`
+	Loon      string             `json:"loon"`
+	QX        string             `json:"qx"`
 }
 
 func (s *Service) BuildPreviewBySubID(subID string, appendNode bool) (*SubscriptionBundle, error) {
-	return s.buildBySubID(subID, appendNode, &SubscriptionPreview{Status: "active", Rows: []PreviewEntry{}})
+	return s.buildBySubID(subID, appendNode, &SubscriptionPreview{Status: "active", Rows: []PreviewEntry{}}, true)
 }
 
-func (p *SubscriptionPreview) record(ib model.Inbound, nodeName, name, raw, clash, singbox string) {
+func (p *SubscriptionPreview) record(ib model.Inbound, nodeName, name, raw, clash, singbox, surge, loon, qx string) {
 	if p == nil {
 		return
 	}
@@ -35,12 +38,12 @@ func (p *SubscriptionPreview) record(ib model.Inbound, nodeName, name, raw, clas
 	}
 	p.Rows = append(p.Rows, PreviewEntry{
 		InboundID: ib.ID, Name: name, NodeName: nodeName, Protocol: ib.Protocol,
-		Raw: raw, Clash: clash, Singbox: singbox,
+		Raw: raw, Clash: clash, Singbox: singbox, Surge: surge, Loon: loon, QX: qx,
 	})
 }
 
 func (p *SubscriptionPreview) skip(ib model.Inbound, nodeName, name, reason string) {
-	p.record(ib, nodeName, name, reason, reason, reason)
+	p.record(ib, nodeName, name, reason, reason, reason, reason, reason, reason)
 }
 
 func formatResult(generated, excluded bool) string {

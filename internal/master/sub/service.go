@@ -25,6 +25,7 @@ func NewService(gdb *gorm.DB) *Service {
 }
 
 type ShareLinkItem struct {
+	ClientLines    map[string]string  `json:"-"`
 	CoreType       proto.CoreType     `json:"coreType"`
 	NodeID         uint               `json:"nodeId"`
 	NodeName       string             `json:"nodeName"`
@@ -38,29 +39,37 @@ type ShareLinkItem struct {
 }
 
 type SubscriptionBundle struct {
-	Client       model.Client         `json:"client"`
-	Links        []string             `json:"links"`
-	LinkItems    []ShareLinkItem      `json:"linkItems"`
-	RawB64       string               `json:"rawBase64"`
-	SingboxItems []map[string]any     `json:"-"`
-	Preview      *SubscriptionPreview `json:"preview,omitempty"`
+	Template     *model.SubscriptionTemplate `json:"-"`
+	Client       model.Client                `json:"client"`
+	Links        []string                    `json:"links"`
+	LinkItems    []ShareLinkItem             `json:"linkItems"`
+	RawB64       string                      `json:"rawBase64"`
+	SingboxItems []map[string]any            `json:"-"`
+	Preview      *SubscriptionPreview        `json:"preview,omitempty"`
 }
 
 func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionBundle, error) {
-	return s.buildBySubID(subID, len(appendNode) > 0 && appendNode[0], nil)
+	return s.buildBySubID(subID, len(appendNode) > 0 && appendNode[0], nil, false)
 }
 
-func (s *Service) buildBySubID(subID string, appendNode bool, preview *SubscriptionPreview) (*SubscriptionBundle, error) {
+func (s *Service) buildBySubID(subID string, appendNode bool, preview *SubscriptionPreview, lists bool) (*SubscriptionBundle, error) {
 	var cl model.Client
 	if err := s.db.Where("sub_id = ?", strings.TrimSpace(subID)).First(&cl).Error; err != nil {
 		return nil, err
 	}
 
+	return s.buildForClient(cl, appendNode, preview, lists, nil)
+}
+
+func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *SubscriptionPreview, lists bool, plan *profilePlan) (*SubscriptionBundle, error) {
 	bundle := &SubscriptionBundle{
 		Client:    cl,
 		Links:     []string{},
 		LinkItems: []ShareLinkItem{},
 		Preview:   preview,
+	}
+	if plan != nil {
+		bundle.Template = plan.template
 	}
 	status := "active"
 	switch {
@@ -106,19 +115,35 @@ func (s *Service) buildBySubID(subID string, appendNode bool, preview *Subscript
 	}
 
 	var hostRules []model.InboundHostRule
-	_ = s.db.Where("inbound_id IN ? AND enable = ?", ibIDs, true).Order("sort_order ASC, id ASC").Find(&hostRules).Error
+	if err := s.db.Where("inbound_id IN ? AND enable = ?", ibIDs, true).Order("sort_order ASC, id ASC").Find(&hostRules).Error; err != nil {
+		return nil, err
+	}
 	hostRulesByInbound := make(map[uint][]model.InboundHostRule)
 	for _, hr := range hostRules {
 		hostRulesByInbound[hr.InboundID] = append(hostRulesByInbound[hr.InboundID], hr)
 	}
 
 	var nodes []model.Node
-	_ = s.db.Where("enabled = ?", true).Find(&nodes).Error
+	if err := s.db.Where("enabled = ?", true).Find(&nodes).Error; err != nil {
+		return nil, err
+	}
 	nodeMap := make(map[uint]model.Node, len(nodes))
 	for _, n := range nodes {
 		nodeMap[n.ID] = n
 	}
 
+	var rename func(string, string) string
+	var regions map[uint]string
+	if plan != nil {
+		inbounds = ProcessInbounds(inbounds, plan.groups, nodeMap, plan.options)
+		regions = InboundRegions(plan.groups)
+		rename = NewProfileNamer(plan.options)
+	}
+	if lists {
+		if err := s.setShadowsocksCounts(inbounds); err != nil {
+			return nil, err
+		}
+	}
 	remarkCounts := make(map[string]int)
 	for _, ib := range inbounds {
 		if _, ok := nodeMap[ib.NodeID]; ok && ib.Enable {
@@ -126,13 +151,26 @@ func (s *Service) buildBySubID(subID string, appendNode bool, preview *Subscript
 		}
 	}
 	usedNames := map[string]bool{"proxy": true, "auto": true, "direct": true}
+	if plan != nil {
+		// A replacement can reduce the entire name to a built-in group or policy.
+		for _, name := range []string{"Proxy", "Auto", "DIRECT", "REJECT", "REJECT-DROP", "PASS", "GLOBAL", "COMPATIBLE", "mixed-in"} {
+			usedNames[name] = true
+		}
+	}
 	appendEntry := func(node model.Node, ib model.Inbound, host, flow, displayRemark, remark string, exclude map[string]bool) {
+		if rename != nil {
+			remark = rename(remark, regions[ib.ID])
+		}
 		base := remark
 		for suffix := 0; usedNames[remark] || usedNames[remark+" (ShadowTLS)"]; suffix++ {
 			remark = fmt.Sprintf("%s [%d-%d]", base, ib.ID, suffix)
 		}
 		usedNames[remark] = true
 		usedNames[remark+" (ShadowTLS)"] = true
+		if plan != nil {
+			// Keep the profile's HTML and info labels in sync with its exported names.
+			displayRemark = remark
+		}
 
 		var uri, clashCfg, yamabikoCfg string
 		var sbItems []map[string]any
@@ -151,17 +189,30 @@ func (s *Service) buildBySubID(subID string, appendNode bool, preview *Subscript
 				sbItems = buildSingboxOutbounds(ib, cl, host, flow, remark)
 			}
 		}
+		var lines map[string]string
+		if lists {
+			lines = ClientLines(ib, cl, host, remark)
+			for format := range lines {
+				if exclude[format] {
+					delete(lines, format)
+				}
+			}
+		}
 		if preview != nil {
 			preview.record(ib, node.Name, remark,
 				formatResult(uri != "", exclude["raw"]),
 				formatResult(clashCfg != "", exclude["clash"]),
-				formatResult(len(sbItems) > 0, exclude["singbox"]))
+				formatResult(len(sbItems) > 0, exclude["singbox"]),
+				formatResult(lines["surge"] != "", exclude["surge"]),
+				formatResult(lines["loon"] != "", exclude["loon"]),
+				formatResult(lines["qx"] != "", exclude["qx"]))
 		}
 		if uri != "" {
 			bundle.Links = append(bundle.Links, uri)
 		}
-		if uri != "" || clashCfg != "" || len(sbItems) > 0 {
+		if uri != "" || clashCfg != "" || len(sbItems) > 0 || len(lines) > 0 {
 			bundle.LinkItems = append(bundle.LinkItems, ShareLinkItem{
+				ClientLines:    lines,
 				CoreType:       ib.CoreType,
 				NodeID:         node.ID,
 				NodeName:       node.Name,

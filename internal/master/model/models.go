@@ -248,7 +248,7 @@ type InboundHostRule struct {
 	ALPN            string `json:"alpn" gorm:"size:128"`
 	Fingerprint     string `json:"fingerprint" gorm:"size:64"`
 	AllowInsecure   string `json:"allowInsecure" gorm:"size:16"`   // "" (inherit) | "true" | "false"
-	ExcludeSubTypes string `json:"excludeSubTypes" gorm:"size:64"` // comma-separated: raw,clash,singbox
+	ExcludeSubTypes string `json:"excludeSubTypes" gorm:"size:64"` // comma-separated: raw,clash,singbox,surge,loon,qx
 	CreatedAt       int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
 	UpdatedAt       int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }

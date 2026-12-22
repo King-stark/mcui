@@ -449,7 +449,19 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 		apiTokens      []model.APIToken
 		auditLogs      []model.AuditLog
 		subLogs        []model.SubAccessLog
+		subGroups      []model.SubscriptionGroup
+		subTemplates   []model.SubscriptionTemplate
+		subProfiles    []model.SubscriptionProfile
 	)
+	// Pre-catalog snapshots have no subscription tables. If present, read them
+	// before touching live data; malformed JSON must not silently drop entries.
+	for _, rows := range []any{&subGroups, &subTemplates, &subProfiles} {
+		if snapDB.Migrator().HasTable(rows) {
+			if err := snapDB.Find(rows).Error; err != nil {
+				return nil, fmt.Errorf("read subscription catalog: %w", err)
+			}
+		}
+	}
 	_ = snapDB.Find(&nodes).Error
 	_ = snapDB.Find(&nodeCores).Error
 	_ = snapDB.Find(&inbounds).Error
@@ -473,6 +485,9 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		tables := []any{
+			&model.SubscriptionProfile{},
+			&model.SubscriptionTemplate{},
+			&model.SubscriptionGroup{},
 			&model.ClientInbound{},
 			&model.InboundHostRule{},
 			&model.RealityWatch{},
@@ -534,6 +549,21 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 		}
 		if len(clientInbounds) > 0 {
 			if err := tx.Create(&clientInbounds).Error; err != nil {
+				return err
+			}
+		}
+		if len(subGroups) > 0 {
+			if err := tx.CreateInBatches(&subGroups, 200).Error; err != nil {
+				return err
+			}
+		}
+		if len(subTemplates) > 0 {
+			if err := tx.CreateInBatches(&subTemplates, 200).Error; err != nil {
+				return err
+			}
+		}
+		if len(subProfiles) > 0 {
+			if err := tx.CreateInBatches(&subProfiles, 200).Error; err != nil {
 				return err
 			}
 		}

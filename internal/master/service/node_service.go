@@ -233,6 +233,9 @@ func (s *NodeService) DeleteNode(nodeID uint) error {
 			if err := tx.Where("inbound_id IN ?", inboundIDs).Delete(&model.RealityWatch{}).Error; err != nil {
 				return err
 			}
+			if err := detachGroupInbounds(tx, inboundIDs); err != nil {
+				return err
+			}
 			if err := tx.Where("id IN ?", inboundIDs).Delete(&model.Inbound{}).Error; err != nil {
 				return err
 			}

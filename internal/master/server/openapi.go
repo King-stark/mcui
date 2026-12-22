@@ -501,6 +501,36 @@ func buildOpenAPISpec() map[string]any {
 			"/api/xray/shadowsocks-2022-key": map[string]any{
 				"post": makeOp(opOpts{summary: "Generate Shadowsocks 2022 server password for chosen cipher", tag: "Inbounds", scope: "admin", hasBody: true, bodyOpt: true}),
 			},
+			"/api/subscriptions/groups": map[string]any{
+				"get":  makeOp(opOpts{summary: "List ordered inbound groups", tag: "Subscriptions", scope: "admin"}),
+				"post": makeOp(opOpts{summary: "Create group (name, region, ordered inboundIds)", tag: "Subscriptions", scope: "admin", hasBody: true, successCode: "201"}),
+			},
+			"/api/subscriptions/groups/{id}": map[string]any{
+				"put":    makeOp(opOpts{summary: "Replace group membership and region", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}, hasBody: true}),
+				"delete": makeOp(opOpts{summary: "Delete unused group", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}}),
+			},
+			"/api/subscriptions/profiles": map[string]any{
+				"get":  makeOp(opOpts{summary: "List profiles and their private share IDs", tag: "Subscriptions", scope: "admin"}),
+				"post": makeOp(opOpts{summary: "Create profile (name, clientId, enabled, groupIds, templateId, options)", tag: "Subscriptions", scope: "admin", hasBody: true, successCode: "201"}),
+			},
+			"/api/subscriptions/profiles/{id}": map[string]any{
+				"put":    makeOp(opOpts{summary: "Replace a profile without changing its owner", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}, hasBody: true}),
+				"delete": makeOp(opOpts{summary: "Delete a profile and invalidate its URL", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}}),
+			},
+			"/api/subscriptions/preview": map[string]any{
+				"post": makeOp(opOpts{summary: "Render an unsaved profile as enabled (contains client credentials)", tag: "Subscriptions", scope: "admin", hasBody: true, params: []map[string]any{queryParam("format", "string", "raw (default), clash, singbox, surge, loon or qx")}}),
+			},
+			"/api/subscriptions/templates": map[string]any{
+				"get":  makeOp(opOpts{summary: "List output templates", tag: "Subscriptions", scope: "admin"}),
+				"post": makeOp(opOpts{summary: "Create a Clash or sing-box template", tag: "Subscriptions", scope: "admin", hasBody: true, successCode: "201"}),
+			},
+			"/api/subscriptions/templates/{id}": map[string]any{
+				"put":    makeOp(opOpts{summary: "Replace template settings", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}, hasBody: true}),
+				"delete": makeOp(opOpts{summary: "Delete unused template", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}}),
+			},
+			"/api/subscriptions/templates/preview": map[string]any{
+				"post": makeOp(opOpts{summary: "Preview an output template with sample data", tag: "Subscriptions", scope: "admin", hasBody: true}),
+			},
 			"/api/clients": map[string]any{
 				"get":  makeOp(opOpts{summary: "List global clients", tag: "Clients", scope: "readonly", respDesc: "Clients with per-inbound flowOverrides and read-only tunnelIps (tsubasa inbound ID to assigned IPv4 address without prefix)."}),
 				"post": makeOp(opOpts{summary: "Create global client", tag: "Clients", scope: "admin", bodyRef: "ClientInput"}),
@@ -513,7 +543,7 @@ func buildOpenAPISpec() map[string]any {
 				"post": makeOp(opOpts{summary: "Reset client traffic counters", tag: "Clients", scope: "admin", params: []map[string]any{idParam}}),
 			},
 			"/api/clients/{id}/reset-sub-id": map[string]any{
-				"post": makeOp(opOpts{summary: "Rotate client subscription token (subId)", tag: "Clients", scope: "admin", params: []map[string]any{idParam}}),
+				"post": makeOp(opOpts{summary: "Rotate client subscription token (subId) and invalidate all previous profile URLs", tag: "Clients", scope: "admin", params: []map[string]any{idParam}}),
 			},
 			"/api/clients/{id}/traffic": map[string]any{
 				"get": makeOp(opOpts{
@@ -539,7 +569,7 @@ func buildOpenAPISpec() map[string]any {
 					scope:   "admin",
 					params: []map[string]any{
 						idParam,
-						queryParam("preview", "integer", "Set to 1 for obj.preview.status and rows with raw, clash and singbox output results or omission reasons"),
+						queryParam("preview", "integer", "Set to 1 for obj.preview.status and rows with raw, clash, singbox, surge, loon and qx output results or omission reasons"),
 						queryParam("node_suffix", "integer", "Set to 1 to append node names to duplicate inbound remarks"),
 					},
 					respDesc: "obj.rawBase64 includes tsubasa:// links alongside other protocols. For tsubasa, obj.linkItems[].yamabikoConfig is a complete single-node TOML with the client's assigned tun-addr, FEC and obfuscation settings. Clash and sing-box omit tsubasa.",

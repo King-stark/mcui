@@ -80,7 +80,7 @@ func normalizeHostRuleInput(in *HostRuleInput) error {
 				continue
 			}
 			switch k {
-			case "raw", "clash", "singbox":
+			case "raw", "clash", "singbox", "surge", "loon", "qx":
 			default:
 				return fmt.Errorf("unsupported excludeSubTypes entry %q", p)
 			}

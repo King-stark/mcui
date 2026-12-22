@@ -646,6 +646,9 @@ func (s *ClientService) DeleteClient(ctx context.Context, id uint) (ConfigSyncRe
 		if err := tx.Where("client_id = ?", id).Delete(&model.ClientInbound{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("client_id = ?", id).Delete(&model.SubscriptionProfile{}).Error; err != nil {
+			return err
+		}
 		res := tx.Delete(&model.Client{}, id)
 		if res.Error != nil {
 			return res.Error
