@@ -188,7 +188,8 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
   - **分作用域 API Token**（`/api/tokens`）：支持创建 `admin`（完整运维权限，不含改密、2FA 与备份导出/恢复/设置）、`readonly`（只读脱敏资源与日志，自动剥离私钥、客户端密码/UUID/SubID 等凭据且不可读取 `/api/clients/{id}/links`）与 `monitor`（仅概览与节点遥测）三种作用域的 `mcui_...` Bearer Token（仅保存 SHA-256 哈希，支持有效期、启停与最近调用追踪）。
   - **OpenAPI 3.0 规范**（`GET /api/openapi.json`）：设置页内置可搜索的接口速查表与一键 cURL 复制。
   - **LDAP / LDAPS 目录同步**（`/api/settings/ldap*`）：内置纯 Go RFC 4511 LDAPv3 客户端（支持明文、LDAPS 与 StartTLS 及完整 RFC 4515 过滤表达式），支持测试连接预览、手动立即同步与按周期自动建号/启停并绑定默认入站。
-  - **客户端 `FlowOverride`**：客户端绑定多个 VLESS 入站时，可在客户端编辑弹窗内按入站独立设置流控覆盖（继承默认 / 强制禁用 `none` / `xtls-rprx-vision` / `xtls-rprx-vision-udp443`）。
+  - **客户端 `FlowOverride`**：客户端绑定一个或多个 VLESS 入站时，可在编辑弹窗内按入站独立设置流控覆盖（继承默认 / 强制禁用 `none` / `xtls-rprx-vision` / `xtls-rprx-vision-udp443`）。选回「跟随默认流控」可清除该入站的覆盖，其他入站不受影响。
+  - **配额精度**：编辑框按 1 GB = 1,073,741,824 字节换算，不把已有配额截为两位小数。只修改备注不会把小额配额改成不限量；输入 0 表示不限量。
   - **中英双语界面与订阅页**：面板顶栏与系统设置支持一键切换简体中文 / English，订阅 HTML 状态页与 `?format=info` 支持 `?lang=zh|en` 或 `Accept-Language` 自动切换。
 - **自定义面板安全路径（Base Path）**：可通过 `-base-path` / `MCUI_BASE_PATH` 或设置页配置（如 `/panel-9a3f`）；启用后仅该前缀下提供管理界面与管理 API，根路径 `/` 返回 404，同时保持 Agent 隧道、安装脚本、ACME challenge 与订阅路径可用。
 - **自定义订阅子路径（Sub Path）与独立订阅监听**：订阅路由默认为 `/sub/{subId}`，可通过 `-sub-path` / `MCUI_SUB_PATH` 或「系统设置 → 安全与订阅」调整子路径（如 `/feed/v1`，禁止与 `/api`、`/dl`、`/assets` 及 `panelBasePath` 冲突；未配置启动参数锁定前修改即刻生效，旧子路径返回 404）。无论面板是否设置 `panelBasePath`，也无论是否启用独立订阅域名（`subBaseUrl`）或独立订阅监听端口（`-sub-addr` / `MCUI_SUB_ADDR`，可选 `-sub-tls-cert` / `-sub-tls-key`），订阅服务均统一使用已配置的订阅子路径；配合 SubID 一键重置（`POST /api/clients/{id}/reset-sub-id`）、每分钟访问限流与订阅访问日志（`GET /api/clients/{id}/sub-logs`）防止订阅链接泄露与面板入口暴露。

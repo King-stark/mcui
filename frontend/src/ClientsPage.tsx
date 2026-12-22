@@ -68,6 +68,58 @@ interface ClientFormValues {
   flowOverrides?: Record<number, string>;
 }
 
+const bytesPerGB = 1024 ** 3;
+
+function FlowOverridesField({ inbounds, value = {}, onChange }: {
+  inbounds: InboundItem[];
+  value?: Record<number, string>;
+  onChange?: (next: Record<number, string>) => void;
+}) {
+  const { tx } = useI18n();
+  if (!inbounds.length) return null;
+  return (
+    <div
+      className="code-box"
+      style={{ padding: '10px 12px', marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}
+    >
+      <Typography.Text strong style={{ fontSize: 12.5 }}>
+        {tx('单入站 VLESS 流控覆盖 (FlowOverride · 可选)', 'Per-Inbound VLESS Flow Override (optional)')}
+      </Typography.Text>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        {tx(
+          '当客户端同时绑定 REALITY 与 WS/gRPC 等不同传输的 VLESS 入站时，可按入站单独覆盖或禁用流控。',
+          'Override or disable flow per VLESS inbound when mixing REALITY with WS/gRPC transports.',
+        )}
+      </Typography.Text>
+      {inbounds.map((ib) => (
+        <div
+          key={ib.id}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}
+        >
+          <Space size={6} style={{ minWidth: 0, overflow: 'hidden' }}>
+            <Tag style={{ marginInlineEnd: 0 }}>{ib.nodeName || `#${ib.nodeId}`}</Tag>
+            <Typography.Text className="mcui-ellipsis" style={{ fontSize: 12.5 }}>
+              {ib.remark} (:{ib.port})
+            </Typography.Text>
+          </Space>
+          <Select
+            size="small"
+            style={{ width: 200, flexShrink: 0 }}
+            value={value[ib.id] || ''}
+            onChange={(flow) => onChange?.({ ...value, [ib.id]: flow })}
+            options={[
+              { value: '', label: tx('跟随默认流控', 'Inherit default') },
+              { value: 'none', label: tx('强制禁用流控 (none)', 'Force none') },
+              { value: 'xtls-rprx-vision', label: 'xtls-rprx-vision' },
+              { value: 'xtls-rprx-vision-udp443', label: 'xtls-rprx-vision-udp443' },
+            ]}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function normalizeClientSubPath(subPath?: string): string {
   const trimmed = (subPath || '').trim().replace(/\/+$/, '');
   if (!trimmed || trimmed === '/') return '/sub';
@@ -117,7 +169,6 @@ export default function ClientsPage() {
   const [form] = Form.useForm<ClientFormValues>();
   const watchedTrafficReset = Form.useWatch('trafficReset', form) ?? 'never';
   const watchedInboundIds = Form.useWatch('inboundIds', form) ?? [];
-  const watchedFlowOverrides = Form.useWatch('flowOverrides', form) ?? {};
 
   const { data: clients = [], isLoading } = useQuery({
     queryKey: ['clients'],
@@ -150,6 +201,9 @@ export default function ClientsPage() {
     return m;
   }, [inbounds]);
 
+  const selectedVless = watchedInboundIds
+    .map((id) => inboundMap.get(id))
+    .filter((ib): ib is InboundItem => ib?.protocol === 'vless');
   const selectedTsubasa = watchedInboundIds.filter((id) => inboundMap.get(id)?.protocol === 'tsubasa');
 
   const inboundGroupedOptions = useMemo(() => {
@@ -198,7 +252,7 @@ export default function ClientsPage() {
         uuid: v.uuid,
         password: v.password,
         flow: v.flow || '',
-        totalBytes: v.totalGB > 0 ? Math.round(v.totalGB * 1024 * 1024 * 1024) : 0,
+        totalBytes: v.totalGB > 0 ? Math.max(1, Math.round(v.totalGB * bytesPerGB)) : 0,
         expiryTime: v.expiryDate ? v.expiryDate.valueOf() : 0,
         trafficReset: v.trafficReset || 'never',
         trafficResetDay: v.trafficResetDay || 1,
@@ -315,7 +369,7 @@ export default function ClientsPage() {
       uuid: cl.uuid,
       password: cl.password,
       flow: cl.flow,
-      totalGB: cl.totalBytes > 0 ? Number((cl.totalBytes / 1073741824).toFixed(2)) : 0,
+      totalGB: cl.totalBytes / bytesPerGB,
       expiryDate: cl.expiryTime > 0 ? dayjs(cl.expiryTime) : null,
       trafficReset: cl.trafficReset || 'never',
       trafficResetDay: cl.trafficResetDay || 1,
@@ -761,61 +815,9 @@ export default function ClientsPage() {
             </Form.Item>
           </div>
 
-          {(() => {
-            const selectedVless = (watchedInboundIds || [])
-              .map((id) => inboundMap.get(id))
-              .filter((ib): ib is InboundItem => Boolean(ib && ib.protocol === 'vless'));
-            if (selectedVless.length === 0) return null;
-            return (
-              <div
-                className="code-box"
-                style={{ padding: '10px 12px', marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}
-              >
-                <Typography.Text strong style={{ fontSize: 12.5 }}>
-                  {tx('单入站 VLESS 流控覆盖 (FlowOverride · 可选)', 'Per-Inbound VLESS Flow Override (optional)')}
-                </Typography.Text>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {tx(
-                    '当客户端同时绑定 REALITY 与 WS/gRPC 等不同传输的 VLESS 入站时，可按入站单独覆盖或禁用流控。',
-                    'Override or disable flow per VLESS inbound when mixing REALITY with WS/gRPC transports.',
-                  )}
-                </Typography.Text>
-                {selectedVless.map((ib) => (
-                  <div
-                    key={ib.id}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}
-                  >
-                    <Space size={6} style={{ minWidth: 0, overflow: 'hidden' }}>
-                      <Tag style={{ marginInlineEnd: 0 }}>{ib.nodeName || `#${ib.nodeId}`}</Tag>
-                      <Typography.Text className="mcui-ellipsis" style={{ fontSize: 12.5 }}>
-                        {ib.remark} (:{ib.port})
-                      </Typography.Text>
-                    </Space>
-                    <Select
-                      size="small"
-                      style={{ width: 200, flexShrink: 0 }}
-                      value={watchedFlowOverrides[ib.id] || ''}
-                      onChange={(val) => {
-                        const next = { ...(form.getFieldValue('flowOverrides') || {}) };
-                        if (!val) {
-                          delete next[ib.id];
-                        } else {
-                          next[ib.id] = val;
-                        }
-                        form.setFieldValue('flowOverrides', next);
-                      }}
-                      options={[
-                        { value: '', label: tx('跟随默认流控', 'Inherit default') },
-                        { value: 'none', label: tx('强制禁用流控 (none)', 'Force none') },
-                        { value: 'xtls-rprx-vision', label: 'xtls-rprx-vision' },
-                        { value: 'xtls-rprx-vision-udp443', label: 'xtls-rprx-vision-udp443' },
-                      ]}
-                    />
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
+          <Form.Item name="flowOverrides" noStyle>
+            <FlowOverridesField inbounds={selectedVless} />
+          </Form.Item>
 
           <Form.Item name="password" label={tx('连接密码 (SOCKS5 / Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru / Tsubasa)', 'Password (SOCKS5 / Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Mieru / Tsubasa)')}>
             <Input className="mono" placeholder={tx('新建时留空可由服务端安全生成', 'Leave blank on create to auto-generate')} />
