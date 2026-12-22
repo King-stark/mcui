@@ -250,14 +250,35 @@ install_caddy() {
   ok 'Caddy 安装完成'
 }
 
-write_caddy_site() {
-  local host=$1 port=$2 target=$3
-  cat > "$target" <<EOF
-$host {
-	reverse_proxy 127.0.0.1:$port
+render_caddy_site() {
+  printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$1" "$2"
 }
-EOF
-  chmod 644 "$target"
+
+write_caddy_site() {
+  render_caddy_site "$1" "$2" > "$3"
+  chmod 644 "$3"
+}
+
+remove_caddy_proxy() {
+  [[ -f $CADDY_DOMAIN_FILE && -f $CADDY_SITE ]] || return 0
+  local host port backup
+  host=$(cat "$CADDY_DOMAIN_FILE")
+  port=$(sed -nE 's/^MCUI_ADDR=127\.0\.0\.1:([0-9]+)$/\1/p' "$CONFIG/master.env" 2>/dev/null || true)
+  if [[ -z $host || -z $port || -L $CADDY_SITE ]] || ! render_caddy_site "$host" "$port" | cmp -s - "$CADDY_SITE"; then
+    warn "站点内容与安装记录不一致，已保留 $CADDY_SITE，请手动检查并重载 Caddy"
+    return 0
+  fi
+
+  # Keep the original outside conf.d so wildcard imports cannot load it.
+  backup=$(mktemp "$CADDY_DIR/.mcui-site.XXXXXX")
+  mv "$CADDY_SITE" "$backup"
+  if ! caddy validate --config "$CADDYFILE" --adapter caddyfile ||
+     { systemctl is-active --quiet caddy && ! systemctl reload caddy; }; then
+    mv "$backup" "$CADDY_SITE"
+    fail '移除 MCUI 站点后 Caddy 校验或重载失败，已恢复站点并取消卸载'
+  fi
+  rm -f "$backup"
+  ok '已移除 MCUI 自动创建的 Caddy 站点'
 }
 
 setup_caddy_proxy() {
@@ -1036,6 +1057,7 @@ uninstall_master() {
   ask '确认卸载 MCUI 主控服务及程序文件？[y/N]: ' n
   confirm=$REPLY
   [[ $confirm =~ ^[Yy]([Ee][Ss])?$ ]] || { info '已取消卸载'; return 0; }
+  remove_caddy_proxy
   systemctl disable --now mcui-master >/dev/null 2>&1 || true
   systemctl disable --now mcui-acme-renew.timer >/dev/null 2>&1 || true
   rm -f /etc/systemd/system/mcui-master.service /etc/systemd/system/mcui-acme-renew.service /etc/systemd/system/mcui-acme-renew.timer

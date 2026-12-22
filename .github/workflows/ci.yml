@@ -54,6 +54,7 @@ jobs:
           shellcheck scripts/install-master.sh scripts/validate-release-tag.sh docker-entrypoint.sh
           bash scripts/test-install-agent-cleanup.sh
           bash scripts/test-check-service.sh
+          bash scripts/test-caddy-cleanup.sh
           bash scripts/validate-release-tag.sh v1.0.0
           bash scripts/validate-release-tag.sh v1.0.0-rc.1
 
