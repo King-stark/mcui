@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -84,14 +85,21 @@ func (d *Driver) loadInboundTagsLocked() {
 	}
 }
 
-func (d *Driver) saveInboundTagsLocked(tags []string) {
-	d.inboundTags = append([]string(nil), tags...)
-	raw, err := json.Marshal(d.inboundTags)
-	if err != nil {
-		return
+func (d *Driver) saveInboundTagsLocked(tags []string) error {
+	if slices.Equal(tags, d.inboundTags) {
+		return nil
 	}
-	_ = os.WriteFile(d.inboundTagsPath(), raw, 0o600)
+	raw, err := json.Marshal(tags)
+	if err != nil {
+		return err
+	}
+	if err := writeSnapshot(d.inboundTagsPath(), raw); err != nil {
+		return fmt.Errorf("save Mita inbound tags: %w", err)
+	}
+	d.inboundTags = tags
+	return nil
 }
+
 func (d *Driver) env() []string {
 	return append(os.Environ(), "MITA_CONFIG_JSON_FILE="+d.cfg(), "MITA_UDS_PATH="+d.socket())
 }
@@ -344,8 +352,20 @@ func (d *Driver) Stop(context.Context) error {
 func (d *Driver) Restart(context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.state == proto.CoreUninstalled {
+		return errors.New("mita is not installed")
+	}
+	if _, err := os.Stat(d.lkgBlock()); err == nil {
+		return errors.New("mita configuration revoked; re-apply desired state")
+	}
 	d.stopLocked()
-	return d.startLocked()
+	d.state = proto.CoreStopped
+	if err := d.startLocked(); err != nil {
+		d.state = proto.CoreError
+		d.errorMsg = err.Error()
+		return err
+	}
+	return nil
 }
 func (d *Driver) cli(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, d.bin(), args...)
@@ -521,7 +541,17 @@ func (d *Driver) ApplyState(_ context.Context, spec proto.DesiredCoreSpec) (prot
 		revokeUnsafeRollback()
 		return proto.ApplyStateResponse{}, err
 	}
+	var tags []string
+	for _, inbound := range spec.Inbounds {
+		if t := strings.TrimSpace(inbound.Tag); t != "" {
+			tags = append(tags, t)
+		}
+	}
 	if d.state == proto.CoreRunning && d.hash == hash {
+		// Tags are reporting metadata and are not part of the Mita config hash.
+		if err := d.saveInboundTagsLocked(tags); err != nil {
+			return proto.ApplyStateResponse{}, err
+		}
 		return proto.ApplyStateResponse{Applied: true, HotApplied: true, ConfigHash: hash}, nil
 	}
 	if err = os.MkdirAll(d.dir, 0700); err != nil {
@@ -531,6 +561,7 @@ func (d *Driver) ApplyState(_ context.Context, spec proto.DesiredCoreSpec) (prot
 		return proto.ApplyStateResponse{}, err
 	}
 	d.stopLocked()
+	d.state = proto.CoreStopped
 	if err = d.startLocked(); err != nil {
 		// A rollback must never restore a revoked username or old password.
 		if old, e := os.ReadFile(d.lkg()); e == nil && safeRollback(old, raw) {
@@ -549,13 +580,9 @@ func (d *Driver) ApplyState(_ context.Context, spec proto.DesiredCoreSpec) (prot
 	if err = os.WriteFile(d.lkg(), raw, 0600); err != nil {
 		return proto.ApplyStateResponse{}, err
 	}
-	var tags []string
-	for _, inbound := range spec.Inbounds {
-		if t := strings.TrimSpace(inbound.Tag); t != "" {
-			tags = append(tags, t)
-		}
+	if err := d.saveInboundTagsLocked(tags); err != nil {
+		return proto.ApplyStateResponse{}, err
 	}
-	d.saveInboundTagsLocked(tags)
 	if err = os.Remove(d.lkgBlock()); err != nil && !errors.Is(err, os.ErrNotExist) {
 		d.errorMsg = fmt.Sprintf("clear Mita last-known-good block: %v", err)
 		return proto.ApplyStateResponse{}, errors.New(d.errorMsg)
@@ -778,8 +805,12 @@ func (d *Driver) CollectTraffic(ctx context.Context) (map[string]proto.TrafficCo
 	return delta, inboundDelta, nil
 }
 
-func writeMetricsSnapshot(dir string, raw []byte) (retErr error) {
-	file, err := os.CreateTemp(dir, ".metrics-snapshot-*")
+func writeMetricsSnapshot(dir string, raw []byte) error {
+	return writeSnapshot(filepath.Join(dir, "metrics-snapshot.json"), raw)
+}
+
+func writeSnapshot(path string, raw []byte) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".snapshot-*")
 	if err != nil {
 		return err
 	}
@@ -799,7 +830,7 @@ func writeMetricsSnapshot(dir string, raw []byte) (retErr error) {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(file.Name(), filepath.Join(dir, "metrics-snapshot.json"))
+	return os.Rename(file.Name(), path)
 }
 
 func trafficDelta(previous, current map[string]proto.TrafficCounter) map[string]proto.TrafficCounter {

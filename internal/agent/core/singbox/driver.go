@@ -558,7 +558,13 @@ func (d *Driver) Restart(_ context.Context) error {
 		return errors.New("sing-box is not installed")
 	}
 	d.stopLocked()
-	return d.startLocked()
+	d.state = proto.CoreStopped
+	if err := d.startLocked(); err != nil {
+		d.state = proto.CoreError
+		d.errorMsg = err.Error()
+		return err
+	}
+	return nil
 }
 
 func (d *Driver) renderOptsLocked() RenderOptions {

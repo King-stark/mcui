@@ -213,6 +213,7 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
   - `trafficPattern` 结构详情见 [Mieru 官方文档](https://github.com/enfein/mieru/blob/main/docs/traffic-pattern.md)。
 - **流量统计限制与快照机制**：
   - `mita get metrics` 提供累计的每用户上传与下载字节数；Agent 在内核目录维护原子持久化快照 `metrics-snapshot.json` 并上报相邻采样间的增量，重启后从快照继续计算，并自动处理计数器归零。首次无快照时以当前值建立基线，不会把此前累计值补记到 MCUI。
+  - 只修改入站标签时，Agent 会更新流量归属并原子替换 `inbound-tags.json`，不重启 Mita。Mita 仅提供用户级计数，多个入站的合计流量仍归到第一个非空标签。
   - Mita 自身指标会持久化在系统级 `/var/lib/mita/metrics.pb`。
   - MCUI 按客户端 `Email` 汇总该用户在不同节点的流量；由于 Mieru 上游不按监听端口拆分用户计数，MCUI 不展示 Mieru 入站的独立分端口流量。
 
@@ -487,6 +488,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 - **sing-box 预检与安全撤回**：下发新配置时，Agent 写入临时文件 `config.candidate.json` 并调用 `sing-box check -c` 静态校验；校验通过后再切换 `config.json` 并启动，启动成功后保存 `config.lkg.json` 并清除阻止标记。若渲染、预检或启动失败且旧配置/LKG 中存在已被撤回的入站、端口、密码或用户凭据，Agent 立即停止进程并写入持久化 `revoked` 标记以防止泄露旧凭据。空期望配置或无活跃用户的任意 Shadowsocks（含 SS2022、ShadowTLS 与传统 AEAD）入站会自动跳过并清理活动配置。手工证书路径与本地 `rule_set` 路径受目录白名单校验（可通过 `MCUI_ALLOWED_CERT_DIRS` / `MCUI_ALLOWED_RULESET_DIRS` 覆盖），远程 `rule_set` 强制 HTTPS 且禁止内网/回环目标，Hysteria2 `masquerade` 禁止 `file://` 与 `file` 目录暴露。
 - **Mita 安全撤回机制**：当节点没有启用 Mieru 入站或所有入站均无活跃用户时，Agent 会停止 `mita`，先写入持久化撤回标记，再清除 `config.json` 与 `config.lkg.json`。删除失败会返回错误；重启时只要标记仍在，就跳过 LKG 恢复，直到新配置成功写入。候选配置失败时，`safeRollback` 会同时核对用户密码和监听端口绑定，确保回滚不会重新开放已撤回的凭据或端口。
 - **无配置待启动提示（通用内核状态）**：对于已安装但尚未生成有效配置（`state === "stopped"`、`errorMsg` 为空且 `configHash` 为空或 `"empty"`）的任意内核（含 `Xray-core`、`Mieru (mita)` 及后续扩展内核如 `sing-box`），面板前端统一将其展示为 **「待配置」**，并在内核插槽卡片提示缺少启用入站（或 Mieru 缺少活跃客户端）、提供「去添加入站」快捷入口，同时禁用手动「启动 / 重启」按钮，避免在无配置时触发无效启动。
+- **重启失败**：Xray、sing-box 和 Mita 在停止旧进程后无法重新启动时，会上报错误状态及原因。修复配置后可以再次启动，不会把已退出的进程当成仍在运行。
 - **启动即恢复**：`mcui-agent` 启动后会优先基于本地 LKG 配置立即拉起已有内核，确保节点重启时代理流量无需等待 Master 上线即可恢复。Xray 同时恢复本地 API 端口与配置哈希，端口被占用时重新分配并更新配置。
 
 ### 管理 API 与客户到期

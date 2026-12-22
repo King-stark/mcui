@@ -495,7 +495,13 @@ func (d *Driver) Restart(_ context.Context) error {
 		return errors.New("xray is not installed")
 	}
 	d.stopLocked()
-	return d.startLocked()
+	d.state = proto.CoreStopped
+	if err := d.startLocked(); err != nil {
+		d.state = proto.CoreError
+		d.errorMsg = err.Error()
+		return err
+	}
+	return nil
 }
 
 func (d *Driver) ApplyState(ctx context.Context, spec proto.DesiredCoreSpec) (proto.ApplyStateResponse, error) {
