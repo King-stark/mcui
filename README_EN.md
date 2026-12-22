@@ -1,7 +1,7 @@
 <div align="center">
   <img src="frontend/public/favicon.svg" width="84" height="84" alt="MCUI Logo" />
   <h1>MCUI</h1>
-  <p><strong>Lightweight Distributed Multi-Node, Multi-Core Proxy Management Panel</strong><br />Master + Zero-Port Agent Architecture · Pure Go Static Binaries · On-Demand Core Slots</p>
+  <p><strong>Lightweight Distributed Multi-Node Network & Core Orchestration Panel</strong><br />Master + Zero-Port Agent Architecture · Pure Go Static Binaries · On-Demand Core Slots</p>
   <p>
     <a href="https://github.com/hurried9326/mcui/releases"><img src="https://img.shields.io/github/v/release/hurried9326/mcui?style=flat-square&color=2563eb" alt="Release" /></a>
     <a href="https://github.com/hurried9326/mcui/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/hurried9326/mcui/ci.yml?branch=master&style=flat-square&label=CI" alt="CI" /></a>
@@ -27,7 +27,7 @@
 
 ## Architecture Overview
 
-MCUI cleanly separates the control plane from the data plane. Managed nodes initiate a single outbound encrypted tunnel to the Master—**no extra management port is opened on any node**. Proxy cores are never bundled with the Agent; instead, they are installed on demand per node via Core Slots, verified with SHA-256, and smoke-tested automatically.
+MCUI cleanly separates the control plane from the data plane. Managed nodes initiate a single outbound encrypted tunnel to the Master—**no extra management port is opened on any node**. Third-party network core runtimes are never bundled with the Agent; instead, administrators install them on demand per node via Core Slots with automatic SHA-256 verification and smoke testing.
 
 ```mermaid
 flowchart LR
@@ -62,7 +62,7 @@ flowchart LR
 | --- | --- |
 | **Dual Static Binaries** | Pure Go (`CGO_ENABLED=0`) builds: only `mcui-master` (embedded SPA + Admin API + aggregated subscriptions) and `mcui-agent` (stateless executor), with zero glibc dependency. |
 | **Zero-Port Agent** | Agents establish an outbound WebSocket + `Yamux` bidirectional multiplexed tunnel to Master, working naturally behind NAT and firewalls. |
-| **On-Demand Core Slots** | Fresh Agents ship without any proxy core. Install, verify (SHA-256), and smoke-test cores directly from the panel on demand. |
+| **On-Demand Core Slots** | Fresh Agents ship without any third-party core runtime. Administrators can install, verify (SHA-256), and smoke-test cores on demand. |
 | **Global Clients & Subscriptions** | Define a client once and bind it across multiple nodes and cores with unified quotas, expiry dates, and scheduled traffic resets. |
 | **Observability & Hardening** | Time-series traffic trends, backups & `3x-ui` migration, multi-channel alerts, Telegram Bot commands, 2FA, scoped API tokens, LDAP sync, and dual-stack IP certificates. |
 | **Modern Bilingual UI** | React 19 + Ant Design 6 + TypeScript with instant EN/ZH switching, theme customization, WebSocket live updates, and fast initial load. |
@@ -72,8 +72,8 @@ flowchart LR
 | Core Slot | Protocols / Transports | Notes & Limitations |
 | --- | --- | --- |
 | **Xray-core** | `VLESS` (`REALITY`, optional `VLESS Encryption`, `Fallbacks`), `Trojan` (with `Fallbacks`), `VMess`, `Shadowsocks` (incl. `SS 2022`), `SOCKS5`; transports `TCP` / `WS` / `gRPC` / `XHTTP` / `HTTPUpgrade` | Visual editor for `Sniffing`, `Sockopt`, and **REALITY Watch** health probing with automatic target failover. |
-| **sing-box** (`>= 1.12.0`) | `Hysteria 2` (with Salamander obfuscation & port-hopping guide), `TUIC v5`, `AnyTLS`, `VLESS` (`REALITY` / Vision), `Shadowsocks 2022` (optional `ShadowTLS v3`), `Trojan`, `VMess`, `NaiveProxy`, `SOCKS5` | Defaults to `hurried9326/singbox_v2ray_api` releases (official upstream is also selectable; upstream estimates inbound traffic via connection snapshots and cannot enforce per-user quotas). Supports auto-generated self-signed certs for quick testing. |
-| **Mieru (`mita`)** | `TCP` / `UDP` with port ranges | Built-in presets: `IPLC / Dedicated`, `Standard Public`, `Enhanced Obfuscation`, and `Custom`. Instance-level sharing and traffic accounting limitations apply; see docs. |
+| **sing-box** (`>= 1.12.0`) | `Hysteria 2` (with Salamander settings & port-range guide), `TUIC v5`, `AnyTLS`, `VLESS` (`REALITY` / Vision), `Shadowsocks 2022` (optional `ShadowTLS v3`), `Trojan`, `VMess`, `NaiveProxy`, `SOCKS5` | Defaults to `hurried9326/singbox_v2ray_api` releases (official upstream is also selectable; upstream estimates inbound traffic via connection snapshots and cannot enforce per-user quotas). Supports auto-generated self-signed certs for quick testing. |
+| **Mieru (`mita`)** | `TCP` / `UDP` with port ranges | Built-in performance and parameter presets (including custom mode). Instance-level sharing and traffic accounting limitations apply; see docs. |
 | **Tsubasa (`tsubasa-tun`)** | Multi-user UDP tunnel (port ranges, FEC, Streams, optional dual stack) | The form follows the installed version: rc.3 has basic settings, 300/301 add IPv6 and peer traffic, and 310 adds reorder depth, connection window and a local control API. Upgrade clients with the server for 310; older peers cannot connect. Requires TUN. One server per node, up to 64 clients; download `yamabiko.toml` for first use. No per-user accounting; changing users restarts the core. |
 
 > [!WARNING]
@@ -82,12 +82,12 @@ flowchart LR
 ### More Capabilities
 
 - **Routing & Outbounds (Xray / sing-box)**
-  - Inspired by the `3x-ui` orchestration model, manage Xray `outbounds` per node: `freedom` (with `fragment` / `noises`), `blackhole`, `VLESS`, `VMess`, `Trojan`, `Shadowsocks`, `Hysteria2`, `WireGuard` / `WARP`, `SOCKS`, `HTTP`, `DNS`, `Loopback`, and multi-hop `dialerProxy` chains.
+  - Inspired by the `3x-ui` orchestration model, manage Xray `outbounds` per node: `freedom`, `blackhole`, `VLESS`, `VMess`, `Trojan`, `Shadowsocks`, `Hysteria2`, `WireGuard`, `SOCKS`, `HTTP`, `DNS`, `Loopback`, and `dialerProxy` outbound chaining.
   - Convert single share links to JSON/form, batch-import Base64 subscriptions or panel nodes, and run **node-side TCP / HTTP outbound connectivity and latency checks**.
   - Supports `RoutingBasic` rule toggles, `Balancers` + `Observatory` / `BurstObservatory`, and `DNS` / `FakeDNS`.
 - **Global Clients & Aggregated Subscriptions**
   - Per-inbound VLESS **`FlowOverride`** and automatic daily / weekly / monthly traffic quota resets.
-  - **Multiple Host Override Rules per inbound** (CDN optimization, relay hosts, per-host ports, SNI, Header, Path, ALPN, format exclusions), with custom inbound ordering reflected directly in subscription output.
+  - **Multiple Host Override Rules per inbound** (multiple ingress endpoints, per-host ports, SNI, Header, Path, ALPN, and format filtering), with custom inbound ordering reflected directly in subscription output.
   - Default subscription endpoint `/sub/{subId}`, customizable sub-path (`-sub-path` / `MCUI_SUB_PATH` or panel settings), dedicated subscription domain/port (`-sub-addr` / `MCUI_SUB_ADDR`), bilingual browser status page, automatic format detection by request headers, one-click SubID reset, rate limiting, access logs, and single-node share link / Clash (Mihomo) YAML switching.
 - **Observability, Backups & Security Hardening**
   - **Trends & Uptime**: Lightweight SQLite time-series rollup powering `24h / 7d / 30d` traffic charts (Y-axis ticks, empty states, hover tooltips), average uptime, and Top Nodes / Top Clients rankings with inline share bars and quick navigation.
@@ -111,7 +111,7 @@ flowchart LR
 | **Agent (`OpenRC`)** | Alpine Linux | Managed automatically via `/etc/init.d/mcui-agent` (BusyBox `wget` compatible, auto-installs `ca-certificates` if missing, supervised with `supervise-daemon`). |
 | **Agent (Other)** | Non-`systemd` / non-`OpenRC` (e.g., containers) | The installer downloads the binary and writes `/etc/mcui-agent/agent.json`; manage startup externally. |
 
-- **Multiple Agents per Host**: Configure an "Agent service name suffix" under **Add Node → Advanced** or inside the **Agent Commands** dialog (automatically prefixed with `mcui-agent-` and persisted). Passing `--service mcui-agent-<suffix>` isolates binaries, configs, data directories, system services, and Hysteria 2 port-hopping rules.
+- **Multiple Agents per Host**: Configure an "Agent service name suffix" under **Add Node → Advanced** or inside the **Agent Commands** dialog (automatically prefixed with `mcui-agent-` and persisted). Passing `--service mcui-agent-<suffix>` isolates binaries, configs, data directories, system services, and Hysteria 2 port-range forwarding rules.
 - **Node Prerequisites**: `root` access and `curl` or `wget`; valid root certificates (`ca-certificates`) are required for HTTPS connections to Master, public IP detection, and remote core downloads.
 
 ## One-Click Master Install
@@ -232,14 +232,14 @@ Start a pre-built or locally compiled Master binary (listens on `127.0.0.1:2053`
    - **Upgrading Legacy Agents**: If the UI stays stuck on "Updating", inspect `journalctl -u mcui-agent -n 60` on the node. If it logs `binary applied` while still reporting the old version, run `systemctl restart mcui-agent` (substitute the custom service name if applicable). Even after a timeout, failure banners clear automatically once the target version checks in.
    - Copy manual `update` / `uninstall` commands from the node card's **Commands** dialog (or run `/install-agent.sh update|uninstall`). Toggle **Disable TLS verification (`insecure`)** for self-signed Master certificates. See [Technical Reference (ZH) · Agent Deployment](docs/technical-reference.md#agent-部署与命令行参数).
    - **Mobile Node Drawer**: Tapping a node card displays the name and online badge at the top, with Edit, Inbounds, Force Sync, and Delete placed below; tap the close button to return to the list.
-2. **Install Proxy Cores**
+2. **Install Core Runtimes**
    - Open an online node drawer (`/nodes/:id`) and install a version in its **Core Slots** (Tsubasa lists `v1.0.0-rc.3+` pre-releases and stable builds; other cores list stable releases).
    - Freshly installed cores stay **Pending Configuration** (stopped) until a valid inbound is enabled (Mieru and Tsubasa also require at least one active bound client).
 3. **Configure Inbounds & Routing**
    - Open **Inbounds** (`/inbounds`), pick a node and installed core, and configure using **Form** or **JSON** mode. Toggle inbounds directly from the list and reset filters in one click.
    - Choose the default connection IP per inbound (IPv4 by default, or IPv6) for share links and subscriptions, or switch it inline beside the enable toggle.
    - For key generation rules, SS 2022 single/multi-user behavior, Mieru sharing limits, and Clash compatibility, see [Technical Reference (ZH) · Inbound Protocols](docs/technical-reference.md#入站协议与参数) (plus [SOCKS5](docs/technical-reference.md#socks5-认证入站) and [Tsubasa](docs/technical-reference.md#tsubasa-多用户隧道)).
-   - For split routing, WARP outbounds, or multi-hop chains, visit **Routing & Outbounds** (`/routing`) for Xray or sing-box (or jump from the node's Core Slot). See [Technical Reference (ZH) · Multi-Core Routing](docs/technical-reference.md#多内核路由与出站入口).
+   - For split routing, external outbounds, or multi-node outbound chains, visit **Routing & Outbounds** (`/routing`) for Xray or sing-box (or jump from the node's Core Slot). See [Technical Reference (ZH) · Multi-Core Routing](docs/technical-reference.md#多内核路由与出站入口).
 4. **Create Clients & Distribute Subscriptions**
    - Visit **Clients** (`/clients`) to create accounts and bind inbounds across nodes and cores (supports select-all / clear-all).
    - Copy the aggregated subscription URL (default `/sub/{subId}`, customizable sub-path; supports `?format=raw`, `?format=clash`, `?format=singbox`, `?format=info`, plus a bilingual status page when opened in a browser) or scan the QR code. Single-node share dialogs lead with the inbound remark and toggle cleanly between standard links and Clash (Mihomo) `proxies` YAML.
@@ -286,10 +286,10 @@ MCUI draws inspiration from the following open-source projects:
 > [!IMPORTANT]
 > By downloading, cloning, deploying, running, or otherwise using this project (including its source code, pre-built binaries, container images, scripts, and documentation), you acknowledge that you have read, understood, and agreed to all terms below. If you do not agree, stop using this project immediately and delete all related files.
 
-1. **Educational & Lawful Use Only**: This open-source software is provided strictly for personal learning, research, technical exchange, and authorized network administration or testing. It may only be used for lawful and compliant purposes.
+1. **Educational & Lawful Use Only**: This open-source software is a self-hosted server and network orchestration tool (the default Agent ships with zero bundled third-party network cores). It is provided strictly for personal learning, research, technical exchange, and authorized intranet operations or network engineering testing, and may only be used for lawful and compliant purposes.
 2. **Legal Compliance & Sole Responsibility**: Users must understand and strictly comply with all applicable laws, regulations, and policies in their own jurisdiction, the server hosting jurisdiction, transit jurisdictions, and any destination jurisdiction. All legal liability and consequences arising from using, deploying, distributing, or configuring this project rest solely with the user.
-3. **Prohibited Activities**: You must not use this project for cyberattacks, exploitation, unauthorized scanning or penetration testing, data theft, illegal access, interception/hijacking, bypassing unauthorized access controls, spam, malicious forwarding, intellectual property or privacy infringement, or any other unlawful, abusive, or unauthorized activity.
-4. **No Proxy Service & No Endorsement**: This project provides management panel source code and tooling only. It does not offer, sell, distribute, or operate any servers, proxy nodes, relays, subscription services, or content. The authors and contributors are not affiliated with, do not review or control, and do not endorse any third-party instances, nodes, subscriptions, modified forks, third-party builds/images, or services operated using this project.
+3. **Prohibited Activities**: You must not use this project for cyberattacks, exploitation, unauthorized scanning or penetration testing, data theft, illegal access, interception/hijacking, bypassing access controls or security/regulatory restrictions, spam, malicious forwarding, disrupting network operations, intellectual property or privacy infringement, or any other unlawful, abusive, or unauthorized activity.
+4. **No Network Service & No Endorsement**: This project provides management panel source code and orchestration tooling only. It does not offer, sell, distribute, or operate any servers, access nodes, forwarding infrastructure, remote config services, or content. The authors and contributors are not affiliated with, do not review or control, and do not endorse any third-party instances, nodes, subscriptions, modified forks, third-party builds/images, or services operated using this project.
 5. **Provided "AS IS" Without Warranty**: To the maximum extent permitted by applicable law, this project is provided "AS IS" and "AS AVAILABLE," without warranties of any kind—express, implied, or statutory—including but not limited to warranties of merchantability, fitness for a particular purpose, non-infringement, security, reliability, accuracy, completeness, absence of vulnerabilities or defects, or continued maintenance and updates.
 6. **Limitation of Liability**: To the maximum extent permitted by applicable law, under no legal theory (contract, tort including negligence, strict liability, or otherwise) shall the authors or contributors be liable for any direct, indirect, incidental, special, punitive, consequential, or exemplary damages arising out of or relating to the download, installation, use, misuse, inability to use, or reliance on this project—including without limitation data loss or corruption, system failure, service interruption, business or profit loss, reputational harm, account or asset suspension, costs, security incidents, or legal disputes—even if advised of the possibility of such damages.
 7. **Third-Party Components & External Services**: This project may interact with, download, or invoke third-party open-source cores and external services (e.g., `Xray-core`, `sing-box`, `Mieru`, `Tsubasa`, ACME certificate authorities, DNS/cloud providers, Telegram, LDAP/SMTP/S3/WebDAV). Those components and services are independently maintained and governed by their own licenses and terms of service; this project assumes no responsibility for their legality, security, reliability, or changes.

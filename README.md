@@ -1,7 +1,7 @@
 <div align="center">
   <img src="frontend/public/favicon.svg" width="84" height="84" alt="MCUI Logo" />
   <h1>MCUI</h1>
-  <p><strong>轻量化分布式多节点、多内核代理管理面板</strong><br />Master + Zero-Port Agent 架构 · 纯 Go 静态双二进制 · 按需安装内核插槽</p>
+  <p><strong>轻量化分布式多节点网络与内核编排管理面板</strong><br />Master + Zero-Port Agent 架构 · 纯 Go 静态双二进制 · 按需安装内核插槽</p>
   <p>
     <a href="https://github.com/hurried9326/mcui/releases"><img src="https://img.shields.io/github/v/release/hurried9326/mcui?style=flat-square&color=2563eb" alt="Release" /></a>
     <a href="https://github.com/hurried9326/mcui/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/hurried9326/mcui/ci.yml?branch=master&style=flat-square&label=CI" alt="CI" /></a>
@@ -27,7 +27,7 @@
 
 ## 架构概览
 
-MCUI 将控制面与执行面彻底解耦：节点只需主动向主控建立一条出站加密隧道，**无需开放任何额外的管理监听端口**；代理内核不随 Agent 预装，而是由面板按节点插槽（Core Slots）按需下发、校验 SHA-256 并冒烟测试。
+MCUI 将控制面与执行面彻底解耦：节点只需主动向主控建立一条出站加密隧道，**无需开放任何额外的管理监听端口**；第三方网络内核不随 Agent 预装，而是由管理员按节点插槽（Core Slots）自行选择安装，并自动校验 SHA-256 与冒烟测试。
 
 ```mermaid
 flowchart LR
@@ -61,8 +61,8 @@ flowchart LR
 | 能力模块 | 核心亮点 |
 | --- | --- |
 | **双静态单二进制** | 纯 Go 编译（`CGO_ENABLED=0`），仅 `mcui-master`（内嵌前端 SPA + 管理 API + 聚合订阅）与 `mcui-agent`（无状态执行面），不依赖宿主机 glibc。 |
-| **Agent 零监听端口** | Agent 通过出站 WebSocket 主动连接 Master 并建立 `Yamux` 双向多路复用隧道，天然穿透 NAT 与防火墙。 |
-| **按需安装 Core** | 节点裸装 Agent 默认不带代理内核；由面板按内核插槽一键下发、校验 SHA-256 并冒烟测试。 |
+| **Agent 零监听端口** | Agent 通过出站 WebSocket 主动连接 Master 并建立 `Yamux` 双向多路复用隧道，适用于 NAT 与严格防火墙等受限网络环境。 |
+| **按需安装 Core** | 节点裸装 Agent 不内置任何第三方网络内核；由管理员按需选择插槽下发、校验 SHA-256 并冒烟测试。 |
 | **全局客户端与聚合订阅** | 客户端定义一次即可跨节点、跨内核绑定，统一统计流量配额、到期时间与周期自动重置。 |
 | **可观测性与安全加固** | 时序流量趋势、备份与 `3x-ui` 迁移、多通道告警、Telegram Bot 命令、2FA、Scoped API Token、LDAP 与双栈 IP 证书。 |
 | **现代双语前端** | React 19 + Ant Design 6 + TypeScript，中/英一键切换、多套主题配色、WebSocket 实时推送与首屏加载优化。 |
@@ -72,8 +72,8 @@ flowchart LR
 | 内核插槽 | 协议 / 传输层 | 说明与注意事项 |
 | --- | --- | --- |
 | **Xray-core** | `VLESS`（`REALITY`、可选 `VLESS Encryption`、`Fallbacks`）、`Trojan`（含 `Fallbacks`）、`VMess`、`Shadowsocks`（含 `SS 2022`）、`SOCKS5`；传输层 `TCP` / `WS` / `gRPC` / `XHTTP` / `HTTPUpgrade` | 可视化支持 `Sniffing`、`Sockopt` 与 **REALITY Watch** 目标巡检及自动切备。 |
-| **sing-box** (`>= 1.12.0`) | `Hysteria 2`（含 Salamander 混淆与端口跳跃说明）、`TUIC v5`、`AnyTLS`、`VLESS`（`REALITY` / Vision）、`Shadowsocks 2022`（可选 `ShadowTLS v3`）、`Trojan`、`VMess`、`NaiveProxy`、`SOCKS5` | 默认使用 `hurried9326/singbox_v2ray_api` 发布包，也可选官方源；官方版通过连接快照粗略统计入站流量，无法按用户执行流量配额。支持节点自动生成自签证书用于快速测试。 |
-| **Mieru (`mita`)** | `TCP` / `UDP` 与端口范围 | 内置 `IPLC / 专线性能`、`普通公网`、`强化伪装` 与 `高级自定义` 预设；存在实例级共享与流量统计限制，详见技术文档。 |
+| **sing-box** (`>= 1.12.0`) | `Hysteria 2`（含 Salamander 参数与端口范围说明）、`TUIC v5`、`AnyTLS`、`VLESS`（`REALITY` / Vision）、`Shadowsocks 2022`（可选 `ShadowTLS v3`）、`Trojan`、`VMess`、`NaiveProxy`、`SOCKS5` | 默认使用 `hurried9326/singbox_v2ray_api` 发布包，也可选官方源；官方版通过连接快照粗略统计入站流量，无法按用户执行流量配额。支持节点自动生成自签证书用于快速测试。 |
+| **Mieru (`mita`)** | `TCP` / `UDP` 与端口范围 | 内置多种传输性能与参数预设（含自定义模式）；存在实例级共享与流量统计限制，详见技术文档。 |
 | **Tsubasa (`tsubasa-tun`)** | UDP 多用户隧道（端口范围、FEC、Streams、可选双栈） | 入站表单按已安装版本切换：rc.3 提供基础配置，300/301 增加 IPv6 和客户端互访，310 再增加乱序深度、连接窗口及本地控制接口。310 与旧版不互通，须同步升级客户端。节点需支持 TUN，每节点一个服务端、最多 64 个客户端；首次连接下载 `yamabiko.toml`。不统计用户流量，更新用户会重启该内核。 |
 
 > [!WARNING]
@@ -82,12 +82,12 @@ flowchart LR
 ### 更多功能细节
 
 - **路由与出站分流（Xray / sing-box）**
-  - 深度对标 `3x-ui` 编排模型，按节点独立管理 Xray `outbounds`：`freedom`（含 `fragment` / `noises`）、`blackhole`、`VLESS`、`VMess`、`Trojan`、`Shadowsocks`、`Hysteria2`、`WireGuard` / `WARP`、`SOCKS`、`HTTP`、`DNS`、`Loopback` 及 `dialerProxy` 多跳链式代理。
+  - 深度对标 `3x-ui` 编排模型，按节点独立管理 Xray `outbounds`：`freedom`、`blackhole`、`VLESS`、`VMess`、`Trojan`、`Shadowsocks`、`Hysteria2`、`WireGuard`、`SOCKS`、`HTTP`、`DNS`、`Loopback` 及 `dialerProxy` 链式出站。
   - 支持单链接转 JSON / 表单、批量 Base64 订阅与面板节点导入，以及 **节点侧 TCP / HTTP 出站连通性与延迟测速**。
   - 完整支持 `RoutingBasic` 基础分流与规则启停、`Balancers` + `Observatory` / `BurstObservatory`，以及 `DNS` / `FakeDNS`。
 - **全局客户端与聚合订阅**
   - 支持按入站独立设置 VLESS **`FlowOverride`** 流控覆盖，以及按日 / 周 / 月自动周期重置流量。
-  - 支持 **按入站配置多条 Host 覆写规则**（面向 CDN 优选、多中转机、独立端口、SNI、Header、Path、ALPN、排除指定格式），入站自定义排序直通订阅输出顺序。
+  - 支持 **按入站配置多条 Host 覆写规则**（支持多入口地址、独立端口、SNI、Header、Path、ALPN 及按格式过滤），入站自定义排序直通订阅输出顺序。
   - 聚合订阅默认路径为 `/sub/{subId}`，支持自定义订阅子路径（`-sub-path` / `MCUI_SUB_PATH` 或面板设置）、独立订阅域名/端口（`-sub-addr` / `MCUI_SUB_ADDR`）、浏览器直开中英双语状态页、按请求头自动判断返回格式、SubID 一键重置、访问限流与访问日志，并支持单节点标准链接与 Clash（Mihomo）YAML 配置切换。
 - **运维可观测性、备份迁移与生态安全加固**
   - **历史趋势与在线率**：内置轻量级 SQLite 时序聚合表，概览页展示 `24h / 7d / 30d` 流量趋势图（带 Y 轴刻度、空数据态、悬停高亮与浮动明细）、平均在线率以及 Top 节点 / Top 客户端排行（行内占比条与节点直达跳转）。
@@ -111,7 +111,7 @@ flowchart LR
 | **Agent (`OpenRC`)** | Alpine Linux | 自动托管 `/etc/init.d/mcui-agent`（兼容 BusyBox `wget`，缺失根证书时自动尝试安装 `ca-certificates`，使用 `supervise-daemon` 守护）。 |
 | **Agent（其他环境）** | 无 `systemd` / `OpenRC`（如容器等） | 安装脚本仍可下载二进制并生成 `/etc/mcui-agent/agent.json`，需自行托管启动。 |
 
-- **一机多 Agent**：可在「添加节点 → 高级选项」或「Agent 操作命令」弹窗中配置「Agent 服务名后缀」（自动添加固定前缀 `mcui-agent-` 并持久化），通过 `--service mcui-agent-<后缀>` 在同一主机隔离二进制、配置、数据目录、系统服务与 Hysteria 2 端口跳跃规则。
+- **一机多 Agent**：可在「添加节点 → 高级选项」或「Agent 操作命令」弹窗中配置「Agent 服务名后缀」（自动添加固定前缀 `mcui-agent-` 并持久化），通过 `--service mcui-agent-<后缀>` 在同一主机隔离二进制、配置、数据目录、系统服务与 Hysteria 2 端口范围转发规则。
 - **节点依赖**：需 `root` 权限及 `curl` 或 `wget`；通过 HTTPS 连接主控、探测公网 IP 或远程下发内核时需具备可用根证书（`ca-certificates`）。
 
 ## 一键安装主控
@@ -234,14 +234,14 @@ bash /tmp/mcui-install.sh install
    - **旧版首次升级排障**：若面板一直显示更新中，请在节点执行 `journalctl -u mcui-agent -n 60`。若日志出现 `binary applied` 但仍上报旧版本，请执行 `systemctl restart mcui-agent`（自定义实例请替换服务名）。即使已超时，收到目标版本上报后也会自动清除失败提示。
    - 手动更新 / 卸载可从节点卡片「操作命令」复制命令，或通过 `/install-agent.sh` 执行 `update` / `uninstall`；主控使用自签名 TLS 证书时可开启「关闭证书校验（insecure）」。详情见 [技术参考文档 · Agent 部署与命令行参数](docs/technical-reference.md#agent-部署与命令行参数)。
    - **手机端节点详情**：点击节点卡片，顶部展示名称与在线状态，编辑、入站列表、强制同步与删除操作单独排在下方，点击顶部关闭按钮返回列表。
-2. **安装代理内核**
+2. **安装网络内核**
    - 点击在线节点打开详情抽屉（`/nodes/:id`），在对应 **「内核插槽 (Core Slots)」** 选择版本安装（Tsubasa 支持 `v1.0.0-rc.3` 起的候选版与正式版，其他内核列出稳定版）。
    - 刚安装且尚未配置有效入站时，内核会处于 **「待配置」**（未启动）状态；添加并启用入站（Mieru 和 Tsubasa 还需绑定活跃客户端）后自动启动。
 3. **编排入站与路由**
    - 前往 **「入站管理」**（`/inbounds`）选择目标节点与已安装内核后创建入站，支持 **可视化表单 / JSON 配置** 双模式、列表一键启停与快速重置筛选。
    - 每个入站可选择分享链接与订阅使用的默认连接 IP（IPv4 默认，或 IPv6），也可在列表启用开关旁快捷切换。
    - 密钥生成规则、SS 2022 单/多用户差异、Mieru 实例级共享限制、Clash 导出兼容范围等细节，请参阅 [技术参考文档 · 入站协议与参数](docs/technical-reference.md#入站协议与参数)；[SOCKS5](docs/technical-reference.md#socks5-认证入站) 与 [Tsubasa](docs/technical-reference.md#tsubasa-多用户隧道) 配置说明见对应小节。
-   - 如需配置分流规则、WARP 出站或跨节点链式代理，前往 **「路由与出站」**（`/routing`）选择 Xray 或 sing-box，或从节点详情的对应内核插槽进入，详见 [技术参考文档 · 多内核路由与出站入口](docs/technical-reference.md#多内核路由与出站入口)。
+   - 如需配置路由分流规则、外部出站或跨节点链式出站，前往 **「路由与出站」**（`/routing`）选择 Xray 或 sing-box，或从节点详情的对应内核插槽进入，详见 [技术参考文档 · 多内核路由与出站入口](docs/technical-reference.md#多内核路由与出站入口)。
 4. **创建客户端与分发订阅**
    - 前往 **「客户端」**（`/clients`）创建账号并跨节点、跨内核绑定入站（支持一键全选 / 清空）。
    - 一键复制聚合订阅链接（默认 `/sub/{subId}`，可在系统设置调整子路径，支持 `?format=raw` / `?format=clash` / `?format=singbox` / `?format=info`，浏览器直开可查看剩余流量、到期时间与可用节点状态页）或二维码；单节点分享弹窗以入站名称前置展示，支持一键切换标准链接与 Clash（Mihomo）`proxies` YAML。
@@ -286,14 +286,14 @@ make test
 > [!IMPORTANT]
 > 下载、克隆、部署、运行或使用本项目（含源码、预编译二进制、容器镜像、脚本及相关文档）即视为您已完整阅读、理解并同意接受以下全部声明。若您不同意其中任何条款，请立即停止使用并删除相关文件。
 
-1. **仅限学习与合规用途**：本项目为开源软件工具，仅供个人学习、研究、技术交流以及在获得明确授权前提下的网络管理与测试使用，仅限合法、合规用途。
+1. **仅限学习与合规用途**：本项目为开源的自托管服务器与网络编排管理工具（默认 Agent 不内置任何第三方网络内核），仅供个人学习、研究、技术交流以及在获得明确授权前提下的内网运维与网络工程测试使用，仅限合法、合规用途。
 2. **法律合规与自行负责**：使用者须自行了解并严格遵守其所在国家/地区、服务器部署地、流量经过地及目标服务所在地的所有适用法律法规与监管要求。因使用、部署、传播或配置本项目而产生的一切法律责任与后果，均由使用者自行承担。
-3. **严格禁止违法与未经授权行为**：严禁将本项目用于网络攻击、漏洞利用、扫描渗透、数据窃取、非法访问、窃听劫持、绕过未经授权的访问控制、发送垃圾信息、恶意转发、侵犯他人知识产权或隐私权，以及其他任何违法、违规或未经明确授权的行为。
-4. **不提供服务与无背书声明**：本项目仅提供面板与管理工具代码本身，不提供、不出售、不分发、不运营任何服务器、代理节点、中转线路、订阅服务或内容。作者与贡献者不对任何第三方基于本项目搭建的站点、节点、订阅、修改版代码、第三方构建的二进制/镜像或其提供的服务承担任何关联、审核、控制或背书责任。
+3. **严格禁止违法与未经授权行为**：严禁将本项目用于网络攻击、漏洞利用、扫描渗透、数据窃取、非法访问、窃听劫持、绕过访问控制或安全/合规限制、发送垃圾信息、恶意转发、破坏网络秩序、侵犯他人知识产权或隐私权，以及其他任何违法、违规或未经明确授权的行为。
+4. **不提供服务与无背书声明**：本项目仅提供管理面板与编排工具代码本身，不提供、不出售、不分发、不运营任何服务器、接入节点、转发线路、远程配置服务或业务内容。作者与贡献者不对任何第三方基于本项目搭建的站点、节点、订阅、修改版代码、第三方构建的二进制/镜像或其提供的服务承担任何关联、审核、控制或背书责任。
 5. **按「现状」提供与无担保声明**：在适用法律允许的最大范围内，本项目按「现状（AS IS）」与「可用状态（AS AVAILABLE）」提供，不附带任何明示、默示或法定的担保，包括但不限于适销性、特定用途适用性、不侵权、安全性、稳定性、准确性、完整性、无漏洞、无错误或持续维护/更新的担保。
 6. **责任豁免**：在适用法律允许的最大范围内，无论基于合同、侵权（包括过失）、严格责任或其他任何法律理论，作者及所有贡献者均不对因下载、安装、使用、误用、无法使用或依赖本项目而导致的任何直接、间接、附带、特殊、惩罚性或衍生损失承担责任——包括但不限于数据丢失或损坏、系统故障、服务中断、业务损失、利润损失、商誉受损、账号或资产封禁、费用产生、安全事件或法律纠纷，即便事先已被告知可能发生此类损失。
 7. **第三方组件与外部依赖**：本项目可能涉及、对接、下载或调用第三方开源内核与外部服务（如 `Xray-core`、`sing-box`、`Mieru`、`Tsubasa`、ACME 证书机构、DNS/云服务商、Telegram、LDAP/SMTP/S3/WebDAV 等）。上述组件与服务均由各自独立主体提供与维护，遵循其各自的许可证与服务条款；本项目不对任何第三方组件或服务的合法性、安全性、可靠性或变更承担责任。
-8. **配置与安全风险自担**：网络管理工具涉及系统权限、端口暴露、凭据存储、加密参数及传输安全等高风险环节（如启用未加密的 `SOCKS5` 协议、关闭 TLS 证书校验、开放管理端口、弱密码、不当代理配置或未及时修复漏洞）。相关部署与安全加固责任完全由使用者自行承担。
+8. **配置与安全风险自担**：网络管理工具涉及系统权限、端口暴露、凭据存储、加密参数及传输安全等高风险环节（如启用未加密的 `SOCKS5` 协议、关闭 TLS 证书校验、开放管理端口、弱密码、不当网络/转发配置或未及时修复漏洞）。相关部署与安全加固责任完全由使用者自行承担。
 9. **无专业建议与权利保留**：本仓库中的文档、示例配置及说明仅作技术参考，不构成任何法律、合规或商业建议。作者保留随时修改、暂停或停止维护本项目及修订本免责声明的权利，修订后发布即生效，继续使用视为接受修订内容。
 10. **可分割性与开源协议关系**：若本声明中的任何条款被有管辖权的法院或机构认定为无效或不可执行，该条款应在最小必要范围内调整或移除，且不影响其余条款的效力。本免责声明作为对 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 无担保与责任限制条款（第 15–17 条及第 7 条允许的补充免责范围）的补充说明，不改变该开源协议本身赋予的代码使用、修改与再分发许可边界。
 
