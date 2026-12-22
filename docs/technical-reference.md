@@ -372,7 +372,8 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
   1. Master 定期查询 GitHub Release（`hurried9326/mcui`），并在「系统设置」提供 **「Agent 更新是否检测开发版」** 开关（开启后包含 `-alpha` 预发布版，关闭时仅检测稳定版；缓存 15 分钟，支持立即刷新）。
   2. 管理员在面板点击 **「更新 Agent」** 后，Master 下载目标架构的 `mcui-agent-linux-{amd64|arm64}` 二进制并校验 SHA-256（来自 GitHub Release asset `digest` 或 `SHA256SUMS`），优先缓存至数据目录（`-db` 所在目录，容器内为 `/data`）下的 `agent-cache/`（若主缓存目录不可写则自动回退至系统临时目录 `mcui-agent-cache`，不会向只读的 `-bin-dir` 写入缓存），随后通过已建立的 Yamux 反向隧道向 Agent 下发更新指令并流式分发二进制，不要求节点服务器直接访问 GitHub。
   3. Agent 接收二进制写入同目录临时文件，二次校验文件大小与 SHA-256，赋予执行权限并运行 `<tmp> -version` 冒烟预检通过后，通过 `os.Rename` 原子替换自身并优雅退出，由 `systemd`（`Restart=always`）或 `OpenRC`（`supervise-daemon`）自动拉起新版本并恢复 LKG 代理内核。
-  4. 不支持远程自更新的旧版 Agent 会在面板中引导使用「操作命令」的 `install-agent.sh update` 手动升级一次。
+  4. 重启请求同时通知隧道和外层重连循环退出，不能仅断线重连。自管进程也需配置正常退出后自动拉起。Master 以实际收到目标版本上报为准，等待超过 6 分钟会提示超时，仍保留目标版本以接受迟到的上报。旧版首次升级如已替换文件但进程未退出，请手动重启对应服务一次。
+  5. 不支持远程自更新的旧版 Agent 会在面板中引导使用「操作命令」的 `install-agent.sh update` 手动升级一次。
 
 ### 配置变更与节点同步状态
 

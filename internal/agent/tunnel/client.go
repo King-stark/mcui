@@ -40,6 +40,7 @@ type Client struct {
 	collector       *sysinfo.Collector
 	triggerCh       chan struct{}
 	restartCh       chan struct{}
+	restartOnce     sync.Once
 	reportMu        sync.Mutex
 	trafficMu       sync.Mutex
 	pendingUsers    map[string]proto.TrafficCounter
@@ -80,7 +81,7 @@ func NewClient(cfgPath string, cfg *config.Config, cores *core.Manager) *Client 
 		portHops:        api.NewPortHopManager(hopStatePath),
 		collector:       sysinfo.NewCollector(),
 		triggerCh:       make(chan struct{}, 1),
-		restartCh:       make(chan struct{}, 1),
+		restartCh:       make(chan struct{}),
 		pendingUsers:    make(map[string]proto.TrafficCounter),
 		pendingInbounds: make(map[string]proto.TrafficCounter),
 		canSelfUpdate:   detectCanSelfUpdate(),
@@ -95,10 +96,8 @@ func (c *Client) SetPortHopManager(m *api.PortHopManager) {
 }
 
 func (c *Client) RequestRestart() {
-	select {
-	case c.restartCh <- struct{}{}:
-	default:
-	}
+	// Both connectOnce and RunLoop must see the same terminal signal.
+	c.restartOnce.Do(func() { close(c.restartCh) })
 }
 
 func (c *Client) TriggerImmediateReport() {

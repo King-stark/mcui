@@ -20,6 +20,7 @@ func TestAgentUpdateService_EnsureBinaryCachedFallbackOnUnwritableCacheDir(t *te
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
+	t.Cleanup(func() { sqlDB, _ := gdb.DB(); _ = sqlDB.Close() })
 
 	payload := []byte("fake-agent-binary-fallback-test")
 	sum := sha256.Sum256(payload)

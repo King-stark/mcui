@@ -188,16 +188,12 @@ func (s *AgentUpdateService) broadcastAllNodesUpdated() {
 func (s *AgentUpdateService) RecordReport(nodeID uint, rep proto.AgentReport) {
 	s.mu.Lock()
 	s.canSelfUpdate[nodeID] = rep.CanSelfUpdate
-	st, ok := s.nodeStates[nodeID]
-	if ok && st.State == "updating" {
-		if st.TargetVersion != "" && rep.AgentVersion == st.TargetVersion {
-			delete(s.nodeStates, nodeID)
-		} else if !st.StartedAt.IsZero() && time.Since(st.StartedAt) > agentUpdateTimeout {
-			s.nodeStates[nodeID] = nodeUpdateStatus{
-				State: "failed",
-				Error: "agent update timed out without reporting target version",
-			}
-		}
+	st := s.nodeStates[nodeID]
+	if st.TargetVersion != "" && rep.AgentVersion == st.TargetVersion {
+		// A delayed restart may succeed even after the timeout was displayed.
+		delete(s.nodeStates, nodeID)
+	} else {
+		s.updateStatusLocked(nodeID)
 	}
 	shouldTriggerAsync := s.fetchedAt.IsZero() && !s.refreshing
 	s.mu.Unlock()
@@ -515,29 +511,28 @@ func IsAgentVersionOlder(current, target string) bool {
 	return compareSemver(targetSV, curSV) > 0
 }
 
+// updateStatusLocked also expires updates for offline nodes when the UI polls.
+func (s *AgentUpdateService) updateStatusLocked(id uint) nodeUpdateStatus {
+	st := s.nodeStates[id]
+	if st.State == "updating" && !st.StartedAt.IsZero() && time.Since(st.StartedAt) > agentUpdateTimeout {
+		st.State = "failed"
+		st.Error = fmt.Sprintf("等待 Agent 上报 %s 超时，请检查服务日志；若已替换文件，请重启对应 Agent 服务", st.TargetVersion)
+		s.nodeStates[id] = st
+	}
+	return st
+}
+
 func (s *AgentUpdateService) EnrichNode(node *model.Node) {
 	if node == nil {
 		return
 	}
 	checkDev := s.CheckDevEnabled()
 
-	s.mu.RLock()
+	s.mu.Lock()
 	releases := s.releases
 	canSelf := s.canSelfUpdate[node.ID]
-	st := s.nodeStates[node.ID]
-	s.mu.RUnlock()
-	if st.State == "updating" && !st.StartedAt.IsZero() && time.Since(st.StartedAt) > agentUpdateTimeout {
-		s.mu.Lock()
-		if cur, ok := s.nodeStates[node.ID]; ok && cur.State == "updating" && !cur.StartedAt.IsZero() && time.Since(cur.StartedAt) > agentUpdateTimeout {
-			cur = nodeUpdateStatus{
-				State: "failed",
-				Error: "agent update timed out without reporting target version",
-			}
-			s.nodeStates[node.ID] = cur
-		}
-		st = s.nodeStates[node.ID]
-		s.mu.Unlock()
-	}
+	st := s.updateStatusLocked(node.ID)
+	s.mu.Unlock()
 
 	node.AgentCanSelfUpdate = canSelf
 	node.AgentUpdateState = st.State
@@ -585,13 +580,9 @@ func (s *AgentUpdateService) TriggerNodeUpdate(ctx context.Context, nodeID uint)
 		s.mu.Unlock()
 		return nil, errors.New("当前 Agent 版本不支持远程一键更新，请先通过「操作命令」手动更新一次")
 	}
-	if st := s.nodeStates[nodeID]; st.State == "updating" {
-		if !st.StartedAt.IsZero() && time.Since(st.StartedAt) > agentUpdateTimeout {
-			delete(s.nodeStates, nodeID)
-		} else {
-			s.mu.Unlock()
-			return nil, errors.New("agent update is already in progress")
-		}
+	if s.updateStatusLocked(nodeID).State == "updating" {
+		s.mu.Unlock()
+		return nil, errors.New("agent update is already in progress")
 	}
 	s.mu.Unlock()
 
@@ -609,6 +600,11 @@ func (s *AgentUpdateService) TriggerNodeUpdate(ctx context.Context, nodeID uint)
 	}
 
 	s.mu.Lock()
+	// Release lookup above can race another request for the same node.
+	if s.updateStatusLocked(nodeID).State == "updating" {
+		s.mu.Unlock()
+		return nil, errors.New("agent update is already in progress")
+	}
 	s.nodeStates[nodeID] = nodeUpdateStatus{
 		State:         "updating",
 		TargetVersion: rel.Version,
@@ -647,10 +643,13 @@ func (s *AgentUpdateService) TriggerNodeUpdate(ctx context.Context, nodeID uint)
 
 func (s *AgentUpdateService) setNodeFailed(nodeID uint, msg string) {
 	s.mu.Lock()
-	s.nodeStates[nodeID] = nodeUpdateStatus{
-		State: "failed",
-		Error: msg,
+	st := s.nodeStates[nodeID]
+	if st.State != "updating" {
+		s.mu.Unlock()
+		return
 	}
+	st.State, st.Error = "failed", msg
+	s.nodeStates[nodeID] = st
 	s.mu.Unlock()
 	s.broadcastNode(nodeID)
 }

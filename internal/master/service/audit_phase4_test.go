@@ -85,17 +85,29 @@ func TestPhase4AgentUpdateTimeoutRecovery(t *testing.T) {
 	node := model.Node{Name: "n1", AgentVersion: "v1.0.0", Enabled: true}
 	gdb.Create(&node)
 	svc := NewAgentUpdateService(gdb, nil, nil, t.TempDir())
-	svc.mu.Lock()
-	svc.nodeStates[node.ID] = nodeUpdateStatus{
-		State:         "updating",
-		TargetVersion: "v1.1.0",
-		StartedAt:     time.Now().Add(-agentUpdateTimeout - time.Minute),
-	}
-	svc.mu.Unlock()
-
-	svc.EnrichNode(&node)
-	if node.AgentUpdateState != "failed" {
-		t.Fatalf("expected timed-out updating state to transition to failed, got %q", node.AgentUpdateState)
+	svc.fetchedAt = time.Now()
+	for _, viaReport := range []bool{false, true} {
+		svc.nodeStates[node.ID] = nodeUpdateStatus{
+			State:         "updating",
+			TargetVersion: "v1.1.0",
+			StartedAt:     time.Now().Add(-agentUpdateTimeout - time.Minute),
+		}
+		if viaReport {
+			svc.RecordReport(node.ID, proto.AgentReport{AgentVersion: "v1.0.0"})
+		}
+		svc.EnrichNode(&node)
+		if node.AgentUpdateState != "failed" || node.AgentUpdateError == "" {
+			t.Fatalf("expected timeout, got %q: %q", node.AgentUpdateState, node.AgentUpdateError)
+		}
+		svc.RecordReport(node.ID, proto.AgentReport{AgentVersion: "v1.0.0"})
+		if svc.nodeStates[node.ID].State != "failed" {
+			t.Fatal("old version cleared failure")
+		}
+		svc.RecordReport(node.ID, proto.AgentReport{AgentVersion: "v1.1.0"})
+		svc.EnrichNode(&node)
+		if node.AgentUpdateState != "" || node.AgentUpdateError != "" {
+			t.Fatalf("late report did not clear failure: %+v", svc.nodeStates[node.ID])
+		}
 	}
 }
 
