@@ -20,9 +20,21 @@ import (
 
 	"github.com/hurried9326/mcui/pkg/netutil"
 	"github.com/hurried9326/mcui/pkg/proto"
+	"github.com/hurried9326/mcui/pkg/tsubasa"
 )
 
-var versionRE = regexp.MustCompile(`^tsubasa-tun\s+v?(\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?)(?:\s|$)`)
+var legacyVersionRE = regexp.MustCompile(`^v\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$`)
+
+func parseVersionOutput(out string) (string, error) {
+	fields := strings.Fields(out)
+	if len(fields) >= 2 && fields[0] == "tsubasa-tun" {
+		tag := "v" + strings.TrimPrefix(fields[1], "v")
+		if tsubasa.IsGenerationTag(tag) || legacyVersionRE.MatchString(tag) {
+			return tag, nil
+		}
+	}
+	return "", errors.New("unexpected tsubasa-tun -version output")
+}
 
 func probeVersion(ctx context.Context, bin string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -34,11 +46,7 @@ func probeVersion(ctx context.Context, bin string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("probe tsubasa-tun -version: %w", err)
 	}
-	match := versionRE.FindStringSubmatch(strings.TrimSpace(string(out)))
-	if match == nil {
-		return "", errors.New("unexpected tsubasa-tun -version output")
-	}
-	return "v" + match[1], nil
+	return parseVersionOutput(string(out))
 }
 
 func (d *Driver) SetHTTPClientForTest(client *http.Client) {

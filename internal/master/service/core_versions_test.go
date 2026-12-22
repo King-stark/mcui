@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,27 +61,41 @@ func TestCoreVersionsLargeResponseAndStaleCache(t *testing.T) {
 
 func TestTsubasaReleases(t *testing.T) {
 	s := NewCoreService(nil, nil)
-	const name = "tsubasa-1.0.0-rc.3-linux-arm64.tar.gz"
+	assets := map[string]string{
+		"v310.29":     "tsubasa-310.29-linux-arm64.tar.gz",
+		"v301.01":     "tsubasa-301.01-linux-arm64.tar.gz",
+		"v300.04":     "tsubasa-300.04-linux-arm64.tar.gz",
+		"v1.0.0-rc.3": "tsubasa-1.0.0-rc.3-linux-arm64.tar.gz",
+	}
 	sum := strings.Repeat("ab", 32)
 	s.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		var body string
-		switch r.URL.Path {
-		case "/repos/AFK-in-RL/tsubasa/releases":
-			body = `[{"tag_name":"v1.0.0-rc.3","prerelease":true},{"tag_name":"v1.0.0-rc.2.5","prerelease":true},{"tag_name":"v1.0.0","draft":true},{"tag_name":"v1.1.0-alpha"}]`
-		case "/repos/AFK-in-RL/tsubasa/releases/tags/v1.0.0-rc.3":
+		const releases = "/repos/AFK-in-RL/tsubasa/releases"
+		if r.URL.Path == releases {
+			body = `[
+				{"tag_name":"v310.30","draft":true}, {"tag_name":"v310.29"},
+				{"tag_name":"v301.01"}, {"tag_name":"v300.04"},
+				{"tag_name":"v1.0.0-rc.3","prerelease":true},
+				{"tag_name":"v1.0.0-rc.2.5","prerelease":true},
+				{"tag_name":"v1.1.0-alpha"}, {"tag_name":"v310.29-beta"},
+				{"tag_name":"v299.99"}, {"tag_name":"v310.00"}, {"tag_name":"v300.4"}
+			]`
+		} else if name, ok := assets[strings.TrimPrefix(r.URL.Path, releases+"/tags/")]; ok {
 			body = `{"assets":[{"name":"` + name + `","digest":"sha256:` + sum + `"}]}`
-		default:
+		} else {
 			t.Fatal(r.URL)
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	versions, err := s.ListAvailableVersions(t.Context(), proto.CoreTsubasa, true)
-	if err != nil || len(versions) != 1 || versions[0] != "v1.0.0-rc.3" {
+	if err != nil || !slices.Equal(versions, []string{"v310.29", "v301.01", "v300.04", "v1.0.0-rc.3"}) {
 		t.Fatalf("%v: %v", versions, err)
 	}
-	url, digest, err := s.tsubasaArchive(t.Context(), "linux", "arm64", versions[0])
-	if err != nil || digest != sum || url != "https://github.com/AFK-in-RL/tsubasa/releases/download/v1.0.0-rc.3/"+name {
-		t.Fatal(url, digest, err)
+	for _, version := range versions {
+		url, digest, err := s.tsubasaArchive(t.Context(), "linux", "arm64", version)
+		if err != nil || digest != sum || url != "https://github.com/AFK-in-RL/tsubasa/releases/download/"+version+"/"+assets[version] {
+			t.Fatal(url, digest, err)
+		}
 	}
 	sum = ""
 	if _, _, err := s.tsubasaArchive(t.Context(), "linux", "arm64", versions[0]); err == nil {

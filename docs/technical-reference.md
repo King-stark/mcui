@@ -209,7 +209,7 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 
 ### Tsubasa 多用户隧道
 
-1. **安装**：先更新 Master 和节点 Agent，再从节点内核插槽安装 [Tsubasa](https://github.com/AFK-in-RL/tsubasa/releases)（Linux amd64/arm64，`v1.0.0-rc.3` 起的 RC 或正式版）。Agent 校验官方归档的 SHA-256，只提取 `tsubasa-tun` 并执行 `-version`。内核按需独立下载，不随 MCUI 分发；上游使用 [PolyForm Noncommercial](https://github.com/AFK-in-RL/tsubasa/blob/main/LICENSE)。
+1. **安装**：先更新 Master 和节点 Agent，再从节点内核插槽安装 [Tsubasa](https://github.com/AFK-in-RL/tsubasa/releases)（Linux amd64/arm64，支持 `v1.0.0-rc.3` 起的 RC、正式版及 `v300.04`、`v310.29` 等「代号.构建号」版本）。**310 系列使用协议 v2，与 rc.3、300.x、301.01 不互通，需同步升级客户端和服务端。** Agent 校验官方归档的 SHA-256，只提取 `tsubasa-tun` 并执行 `-version`。内核按需独立下载，不随 MCUI 分发；上游使用 [PolyForm Noncommercial](https://github.com/AFK-in-RL/tsubasa/blob/main/LICENSE)。
 2. **准备节点**：需要 `/dev/net/tun`、网络管理权限和 `ip`。默认开启的网关模式会配置 IPv4 转发与 NAT，需要 `sysctl` 和 `iptables` 或 `nft`，正常停止时由内核回收。选用与节点、容器和客户端局域网不重叠的私有网段，并放行监听的 UDP 端口。
 3. **创建入站**：选择 Tsubasa，填写监听地址及起始端口（如 `15300`）。每节点最多一个 Tsubasa 入站，包括已禁用的入站。管理的是 `tsubasa-tun -mode server`，不是向固定上游转发的 `tsubasa-server` 或中继。表单对应的 `settings` 示例：
 

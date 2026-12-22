@@ -57,6 +57,24 @@ func localInstall(t *testing.T, binary string) proto.InstallCoreRequest {
 	return proto.InstallCoreRequest{ArchivePath: p, SHA256: fmt.Sprintf("%X", sha256.Sum256(data)), Version: "v1.0.0-rc.3"}
 }
 
+func TestParseVersionOutput(t *testing.T) {
+	for output, want := range map[string]string{
+		"tsubasa-tun 310.29 (wire protocol 2; go1.27.3 linux/amd64; fec avx2)\n": "v310.29",
+		"tsubasa-tun 300.04 (wire protocol 1; go1.27.3 linux/arm64; fec table)":  "v300.04",
+		"tsubasa-tun v301.01":                      "v301.01",
+		"tsubasa-tun 1.0.0-rc.3 (wire protocol 1)": "v1.0.0-rc.3",
+		"tsubasa-tun 310-dev":                      "",
+		"tsubasa-tun 310.29bad":                    "",
+		"tsubasa-server 310.29":                    "",
+		"":                                         "",
+	} {
+		got, err := parseVersionOutput(output)
+		if got != want || (err != nil) != (want == "") {
+			t.Errorf("parseVersionOutput(%q) = %q, %v; want %q", output, got, err, want)
+		}
+	}
+}
+
 func TestExtractOnlyTun(t *testing.T) {
 	data := testArchive(t, "tun", "README", "tsubasa-server", releaseBin)
 	var dst bytes.Buffer

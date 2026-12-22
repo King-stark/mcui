@@ -22,6 +22,7 @@ import (
 	"github.com/hurried9326/mcui/internal/master/tunnel"
 	"github.com/hurried9326/mcui/pkg/netutil"
 	"github.com/hurried9326/mcui/pkg/proto"
+	"github.com/hurried9326/mcui/pkg/tsubasa"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -341,6 +342,12 @@ func MitaAssetName(goos, goarch, version string) (string, error) {
 }
 
 func supportedTsubasaVersion(version string) bool {
+	if validateCoreVersion(version) != nil {
+		return false
+	}
+	if tsubasa.IsGenerationTag(version) {
+		return true
+	}
 	v, ok := parseReleaseSemver(version)
 	minVersion, _ := parseReleaseSemver(tsubasaMinVersion)
 	return ok && (v.preKind == "" || v.preKind == "rc") && compareSemver(v, minVersion) >= 0
