@@ -1,0 +1,266 @@
+<div align="center">
+  <img src="frontend/public/favicon.svg" width="84" height="84" alt="MCUI Logo" />
+  <h1>MCUI</h1>
+  <p><strong>Lightweight Distributed Multi-Node, Multi-Core Proxy Management Panel</strong><br />Master + Zero-Port Agent Architecture · Pure Go Static Binaries · On-Demand Core Slots</p>
+  <p>
+    <a href="https://github.com/hurried9326/mcui/releases"><img src="https://img.shields.io/github/v/release/hurried9326/mcui?style=flat-square&color=2563eb" alt="Release" /></a>
+    <a href="https://github.com/hurried9326/mcui/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/hurried9326/mcui/ci.yml?branch=master&style=flat-square&label=CI" alt="CI" /></a>
+    <img src="https://img.shields.io/github/go-mod/go-version/hurried9326/mcui?style=flat-square&color=0284c7" alt="Go Version" />
+    <img src="https://img.shields.io/badge/platform-linux%20amd64%20%7C%20arm64-0ea5e9?style=flat-square" alt="Platform" />
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/hurried9326/mcui?style=flat-square&color=475569" alt="License" /></a>
+  </p>
+  <p>
+    <a href="README.md">简体中文</a> · <strong>English</strong>
+  </p>
+  <p>
+    <a href="#core-features">Features</a> ·
+    <a href="#one-click-master-install">One-Click Install</a> ·
+    <a href="#docker-compose-deployment">Docker Compose</a> ·
+    <a href="#quick-start">Quick Start</a> ·
+    <a href="#build-and-test-from-source">Build</a> ·
+    <a href="#documentation">Docs</a>
+  </p>
+</div>
+
+---
+
+## Architecture Overview
+
+MCUI cleanly separates the control plane from the data plane. Managed nodes initiate a single outbound encrypted tunnel to the Master—**no extra management port is opened on any node**. Proxy cores are never bundled with the Agent; instead, they are installed on demand per node via Core Slots, verified with SHA-256, and smoke-tested automatically.
+
+```mermaid
+flowchart LR
+    U["Browser / Sub Clients / Telegram"] -->|"HTTPS / WebSocket"| M
+
+    subgraph Master["Control Plane"]
+        M["mcui-master"]
+        DB["SQLite + ACME Certs"]
+        M --- DB
+    end
+
+    subgraph Node["Managed Node (Zero Listening Ports)"]
+        A["mcui-agent"]
+        C1["Xray-core"]
+        C2["sing-box"]
+        C3["Mieru (mita)"]
+        C4["Tsubasa (tsubasa-tun)"]
+        A --> C1
+        A --> C2
+        A --> C3
+        A --> C4
+    end
+
+    A -->|"Outbound WS + Yamux Reverse Tunnel"| M
+```
+
+> Multiple isolated Agent instances can run on the same host via `--service mcui-agent-<suffix>`.
+
+## Core Features
+
+| Area | Highlights |
+| --- | --- |
+| **Dual Static Binaries** | Pure Go (`CGO_ENABLED=0`) builds: only `mcui-master` (embedded SPA + Admin API + aggregated subscriptions) and `mcui-agent` (stateless executor), with zero glibc dependency. |
+| **Zero-Port Agent** | Agents establish an outbound WebSocket + `Yamux` bidirectional multiplexed tunnel to Master, working naturally behind NAT and firewalls. |
+| **On-Demand Core Slots** | Fresh Agents ship without any proxy core. Install, verify (SHA-256), and smoke-test cores directly from the panel on demand. |
+| **Global Clients & Subscriptions** | Define a client once and bind it across multiple nodes and cores with unified quotas, expiry dates, and scheduled traffic resets. |
+| **Observability & Hardening** | Time-series traffic trends, backups & `3x-ui` migration, multi-channel alerts, Telegram Bot commands, 2FA, scoped API tokens, LDAP sync, and dual-stack IP certificates. |
+| **Modern Bilingual UI** | React 19 + Ant Design 6 + TypeScript with instant EN/ZH switching, theme customization, WebSocket live updates, and fast initial load. |
+
+### Supported Cores & Protocols
+
+| Core Slot | Protocols / Transports | Notes & Limitations |
+| --- | --- | --- |
+| **Xray-core** | `VLESS` (`REALITY`, optional `VLESS Encryption`, `Fallbacks`), `Trojan` (with `Fallbacks`), `VMess`, `Shadowsocks` (incl. `SS 2022`), `SOCKS5`; transports `TCP` / `WS` / `gRPC` / `XHTTP` / `HTTPUpgrade` | Visual editor for `Sniffing`, `Sockopt`, and **REALITY Watch** health probing with automatic target failover. |
+| **sing-box** (`>= 1.12.0`) | `Hysteria 2` (with Salamander obfuscation & port-hopping guide), `TUIC v5`, `AnyTLS`, `VLESS` (`REALITY` / Vision), `Shadowsocks 2022` (optional `ShadowTLS v3`), `Trojan`, `VMess`, `NaiveProxy`, `SOCKS5` | Defaults to `hurried9326/singbox_v2ray_api` releases (official upstream is also selectable; upstream estimates inbound traffic via connection snapshots and cannot enforce per-user quotas). Supports auto-generated self-signed certs for quick testing. |
+| **Mieru (`mita`)** | `TCP` / `UDP` with port ranges | Built-in presets: `IPLC / Dedicated`, `Standard Public`, `Enhanced Obfuscation`, and `Custom`. Instance-level sharing and traffic accounting limitations apply; see docs. |
+| **Tsubasa (`tsubasa-tun`)** | Multi-user UDP tunnel (port range, FEC, Streams) | Supports `v1.0.0-rc.3+` pre-releases and stable releases; requires TUN support. One server per node, up to 64 clients; download `yamabiko.toml` for first connection. No per-user traffic accounting; updating users restarts the core. |
+
+> [!WARNING]
+> **[SOCKS5 Authenticated Inbound](docs/technical-reference.md#socks5-认证入站)** (Xray / sing-box) is unencrypted by design. Use it only over trusted networks or inside an encrypted tunnel.
+
+### More Capabilities
+
+- **Routing & Outbounds (Xray / sing-box)**
+  - Inspired by the `3x-ui` orchestration model, manage Xray `outbounds` per node: `freedom` (with `fragment` / `noises`), `blackhole`, `VLESS`, `VMess`, `Trojan`, `Shadowsocks`, `Hysteria2`, `WireGuard` / `WARP`, `SOCKS`, `HTTP`, `DNS`, `Loopback`, and multi-hop `dialerProxy` chains.
+  - Convert single share links to JSON/form, batch-import Base64 subscriptions or panel nodes, and run **node-side TCP / HTTP outbound connectivity and latency checks**.
+  - Supports `RoutingBasic` rule toggles, `Balancers` + `Observatory` / `BurstObservatory`, and `DNS` / `FakeDNS`.
+- **Global Clients & Aggregated Subscriptions**
+  - Per-inbound VLESS **`FlowOverride`** and automatic daily / weekly / monthly traffic quota resets.
+  - **Multiple Host Override Rules per inbound** (CDN optimization, relay hosts, per-host ports, SNI, Header, Path, ALPN, format exclusions), with custom inbound ordering reflected directly in subscription output.
+  - Default subscription endpoint `/sub/{subId}`, customizable sub-path (`-sub-path` / `MCUI_SUB_PATH` or panel settings), dedicated subscription domain/port (`-sub-addr` / `MCUI_SUB_ADDR`), bilingual browser status page, automatic format detection by request headers, one-click SubID reset, rate limiting, access logs, and single-node share link / Clash (Mihomo) YAML switching.
+- **Observability, Backups & Security Hardening**
+  - **Trends & Uptime**: Lightweight SQLite time-series rollup powering `24h / 7d / 30d` traffic charts (Y-axis ticks, empty states, hover tooltips), average uptime, and Top Nodes / Top Clients rankings with inline share bars and quick navigation.
+  - **Backups & `3x-ui` Migration**: One-click export/restore of `SQLite VACUUM INTO` + `ACME` certificate bundles (optional AES-256-GCM encryption), scheduled backups to S3 (R2 / MinIO / AWS), WebDAV, or Telegram, plus one-click `x-ui.db` import for inbounds and clients.
+  - **Alerting & Telegram Bot**: Telegram Bot, Webhook (HMAC-SHA256 signed), and Email (SMTP) alerts for node offline/recovery (configurable cooldown to prevent flapping), core crashes, 80% / 100% client quota, REALITY failover, certificate expiry/renewal failures, and suspicious logins; optional interactive Bot commands (`/status`, `/traffic`, `/restart`, `/renew`, `/sub`).
+  - **Auth, API & Dual-Stack IP Certs**: 2FA (TOTP RFC 6238), **scoped API tokens** (`admin` / `readonly` / `monitor`), built-in **OpenAPI 3.0 spec** (`/api/openapi.json`), pure Go **LDAP / LDAPS** scheduled user sync, admin audit logs, custom panel base path (`-base-path` / `MCUI_BASE_PATH` or settings), and automated **dual-stack IPv4 + IPv6 short-lived certificate** issuance and renewal.
+- **Modern Lightweight Frontend (EN / ZH)**
+  - Built with React 19 + Ant Design 6 + React Router + TanStack Query + TypeScript, with embedded vector Favicon / ICO / Apple Touch Icon and unified branding (also inlined on the subscription status page).
+  - Speed optimizations: in-memory gzipped static assets, icon `ETag` `304`, long-term vendor chunk caching, lazy-loaded routes and heavy panels, parallel boot prefetch with hover preload, and reduced node polling while WebSocket is connected.
+  - UX polish: light / dark / system theme, flat vs. subtle elevated style, 6 color palettes (pre-hydrated tokens to avoid flash on reload; charts, progress bars, semantic colors, and browser `theme-color` stay synced), branded splash & skeletons, WebSocket live status, URL-persisted tabs & filters, non-wrapping tables with ellipsis and fixed action columns, overflow `More` menus for destructive actions, form/JSON dual-mode inbound editor, quick enable/sort/clone/migrate, REALITY Watch target scanner, quick node drawer editing, and unsaved routing change guards (sidebar navigation & `beforeunload`).
+- **Smooth Telemetry & Recovery**
+  - Agents report smoothed CPU, memory, disk, network, and traffic deltas, and maintain a local LKG (Last Known Good) config for fast recovery across restarts.
+
+## Supported Systems & Architectures
+
+| Component | OS / Init System | Notes |
+| --- | --- | --- |
+| **CPU Architectures** | `linux/amd64` (`x86_64`), `linux/arm64` (`aarch64`) | Master and Agent are statically compiled (`CGO_ENABLED=0`) without glibc dependency. |
+| **Master Panel** | Docker / modern 64-bit Linux | Multi-arch image based on `alpine:3.22`, or run the static binary directly. |
+| **Agent (`systemd`)** | Debian 11/12/13, Ubuntu 20.04/22.04/24.04, RHEL family (CentOS / AlmaLinux / Rocky Linux / Fedora), Arch Linux, openSUSE, etc. | Managed automatically as `mcui-agent.service`. |
+| **Agent (`OpenRC`)** | Alpine Linux | Managed automatically via `/etc/init.d/mcui-agent` (BusyBox `wget` compatible, auto-installs `ca-certificates` if missing, supervised with `supervise-daemon`). |
+| **Agent (Other)** | Non-`systemd` / non-`OpenRC` (e.g., containers) | The installer downloads the binary and writes `/etc/mcui-agent/agent.json`; manage startup externally. |
+
+- **Multiple Agents per Host**: Configure an "Agent service name suffix" under **Add Node → Advanced** or inside the **Agent Commands** dialog (automatically prefixed with `mcui-agent-` and persisted). Passing `--service mcui-agent-<suffix>` isolates binaries, configs, data directories, system services, and Hysteria 2 port-hopping rules.
+- **Node Prerequisites**: `root` access and `curl` or `wget`; valid root certificates (`ca-certificates`) are required for HTTPS connections to Master, public IP detection, and remote core downloads.
+
+## One-Click Master Install
+
+Run as `root` on a `systemd`-based Linux `amd64` or `arm64` server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hurried9326/mcui/master/scripts/install-master.sh -o /tmp/mcui-install.sh
+bash /tmp/mcui-install.sh install
+```
+
+The interactive wizard supports custom ports, automated domain or public IP certificates, existing certificates, manual reverse proxy, **automatic Caddy reverse proxy**, and optional local Agent installation:
+
+| TLS / Proxy Option | Details |
+| --- | --- |
+| **Automatic Caddy Reverse Proxy** | Reuses an existing Caddy instance via an isolated `/etc/caddy/conf.d/mcui.caddy` snippet (checks for domain conflicts and validates config before writing—never overwrites existing sites). Otherwise installs Caddy via the OS package manager, manages `caddy.service`, and automates Let's Encrypt issuance and renewal. Requires public ports `80` and `443` to be free. |
+| **acme.sh Auto-Issuance** | Uses an isolated `acme.sh` setup with a `systemd` renewal timer. `HTTP-01` requires port `80` to be reachable and free; Cloudflare `DNS-01` requires an API token with Zone Read and DNS Edit permissions. Public IP certificates expire in ~6 days, so keep auto-renewal active. |
+
+> Open the panel port in your firewall and cloud security group. After installation, run `mcui` to manage the service, upgrade, change ports, and inspect certificates. See [Technical Reference (ZH) · One-Click Master Install](docs/technical-reference.md#主控一键安装) for paths, maintenance, and caveats.
+
+## Docker Compose Deployment
+
+The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built multi-arch image `ghcr.io/hurried9326/mcui:${MCUI_IMAGE_TAG:-v1.3.0}` with persistent volume `mcui-data:/data`.
+
+> The default image tag is `v1.3.0`. Set `MCUI_IMAGE_TAG=latest` or pin a specific release (e.g., `v1.5.0`) in `.env`.
+
+1. Ensure Docker Engine and Docker Compose v2 are installed, and place [`compose.yaml`](compose.yaml) in your deployment directory. By default, Compose binds the backend HTTP port only to `127.0.0.1:2053` for a local HTTPS reverse proxy.
+2. Optionally create a `.env` file alongside `compose.yaml`:
+
+   ```dotenv
+   MCUI_PORT=2053
+   # Optional: override image tag (defaults to v1.3.0)
+   # MCUI_IMAGE_TAG=latest
+   # Optional: applied only on first database initialization; randomized if omitted
+   # MCUI_ADMIN_USER=custom_user
+   # MCUI_ADMIN_PASS=custom_pass
+   # Required when traffic is forwarded through a host proxy (Caddy/Nginx/cloudflared) or proxy container
+   # MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
+   ```
+
+3. Pull the image and start Master (omit `-f compose.yaml` when already inside that directory):
+
+   ```bash
+   docker compose -f compose.yaml up -d
+   docker compose -f compose.yaml logs -f master
+   ```
+
+4. Point a trusted HTTPS reverse proxy at `127.0.0.1:2053` and access the panel via `https://your-panel-domain`:
+
+   ```caddyfile
+   panel.example.com {
+       reverse_proxy 127.0.0.1:2053
+   }
+   ```
+
+   ```nginx
+   location / {
+       proxy_pass http://127.0.0.1:2053;
+       proxy_http_version 1.1;
+       proxy_set_header Host $host;
+       proxy_set_header Upgrade $http_upgrade;
+       proxy_set_header Connection $connection_upgrade;
+       proxy_set_header X-Real-IP $remote_addr;
+       proxy_set_header X-Forwarded-For $remote_addr;
+       proxy_set_header X-Forwarded-Proto $scheme;
+   }
+   ```
+
+> [!IMPORTANT]
+> - If admin environment variables are unset on first startup, Master generates a random **8-character username** and **12-character password** and prints them once in startup logs (`docker compose logs master`). Change them after logging in; image upgrades never overwrite existing credentials.
+> - When deploying behind a host proxy (Caddy / Nginx / `cloudflared`) or proxy container, add the gateway IP or Docker bridge subnet (e.g., `172.16.0.0/12`) to `MCUI_TRUSTED_PROXIES`.
+
+<details>
+<summary><strong>Expand for Docker notes & reverse-proxy troubleshooting</strong></summary>
+
+- **Data & Networking**: The database lives in the named volume `mcui-data` and persists across restarts and upgrades; stop with `docker compose -f compose.yaml down`. Make sure managed nodes can reach the panel over HTTPS.
+- **Reverse Proxy / Cloudflare Tunnel Trusted Proxies**: `compose.yaml` defaults to `MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128`. Proxied traffic arrives from the Docker bridge gateway or proxy container IP (e.g., `172.17.0.1`, `172.18.0.x`). Without adding it to `MCUI_TRUSTED_PROXIES`, Master ignores `X-Forwarded-Proto: https` and `/install-agent.sh` emits an `http://` URL; behind Cloudflare's HTTPS redirect, a `301` converts `POST /api/agent/enroll` to `GET`, causing `WARN enrollment pending err="enroll rejected: endpoint not found"`. Update `.env`, restart Master, and verify with `curl -fsSL https://panel.example.com/install-agent.sh | grep DEFAULT_MASTER_URL` that it prints `https://`. For already-installed Agents, switch `masterUrl` in `/etc/mcui-agent/agent.json` to `https://` and restart `mcui-agent` (or pass `--master https://panel.example.com` during install).
+- **Data Directory Permissions**: [`docker-entrypoint.sh`](docker-entrypoint.sh) adjusts `/data` ownership to `10001:10001` when needed and drops privileges via `su-exec` to run `mcui-master` as non-root (`10001`), supporting both named volumes and host bind mounts (e.g., `./data:/data`). On storage backends that disallow container `chown` (e.g., NFS with `root_squash`), temporarily set `user: "0:0"` and `entrypoint: ["./mcui-master"]`, or pre-`chown` the host directory to `10001:10001` and run with `user: "10001:10001"`.
+- **Self-Built / Fork GHCR Notice**: After publishing an image from a fork to GHCR for the first time, set the `mcui` package visibility to **Public** in GitHub Packages so servers can pull without authentication.
+
+</details>
+
+## Quick Start
+
+### 1. Run Binaries Directly (Without Docker)
+
+Start a pre-built or locally compiled Master binary (listens on `127.0.0.1:2053` by default behind a local HTTPS reverse proxy; for direct TLS termination, pass `-addr :2053 -tls-cert <cert> -tls-key <key>`; initial credentials are printed to startup logs):
+
+```bash
+./bin/mcui-master -db ./data/mcui.db -bin-dir ./bin
+```
+
+### 2. Four-Step Panel Workflow
+
+1. **Add a Node & Install Agent**
+   - Go to **Nodes & Cores** (`/nodes`), click **Add Node**, and run the generated command as `root` on the target server to install the Agent and establish a zero-port reverse tunnel.
+   - **One-Click Agent Update**: Master polls GitHub Releases periodically (toggle `-alpha` pre-releases in **Settings**, or trigger a manual check). When an update is available on a self-update-capable node, click **Update Agent** on the node card, overview matrix, or node drawer to download, verify SHA-256, and restart over the encrypted tunnel.
+   - **Batch Agent Update**: Click **Batch Update** to pre-select all online, self-updatable nodes with available updates. Search filters never clear other selections. Track progress, inspect errors, and retry eligible failures; leaving the page does not cancel accepted jobs.
+   - **Upgrading Legacy Agents**: If the UI stays stuck on "Updating", inspect `journalctl -u mcui-agent -n 60` on the node. If it logs `binary applied` while still reporting the old version, run `systemctl restart mcui-agent` (substitute the custom service name if applicable). Even after a timeout, failure banners clear automatically once the target version checks in.
+   - Copy manual `update` / `uninstall` commands from the node card's **Commands** dialog (or run `/install-agent.sh update|uninstall`). Toggle **Disable TLS verification (`insecure`)** for self-signed Master certificates. See [Technical Reference (ZH) · Agent Deployment](docs/technical-reference.md#agent-部署与命令行参数).
+   - **Mobile Node Drawer**: Tapping a node card displays the name and online badge at the top, with Edit, Inbounds, Force Sync, and Delete placed below; tap the close button to return to the list.
+2. **Install Proxy Cores**
+   - Open an online node drawer (`/nodes/:id`) and install a version in its **Core Slots** (Tsubasa lists `v1.0.0-rc.3+` pre-releases and stable builds; other cores list stable releases).
+   - Freshly installed cores stay **Pending Configuration** (stopped) until a valid inbound is enabled (Mieru and Tsubasa also require at least one active bound client).
+3. **Configure Inbounds & Routing**
+   - Open **Inbounds** (`/inbounds`), pick a node and installed core, and configure using **Form** or **JSON** mode. Toggle inbounds directly from the list and reset filters in one click.
+   - Choose the default connection IP per inbound (IPv4 by default, or IPv6) for share links and subscriptions, or switch it inline beside the enable toggle.
+   - For key generation rules, SS 2022 single/multi-user behavior, Mieru sharing limits, and Clash compatibility, see [Technical Reference (ZH) · Inbound Protocols](docs/technical-reference.md#入站协议与参数) (plus [SOCKS5](docs/technical-reference.md#socks5-认证入站) and [Tsubasa](docs/technical-reference.md#tsubasa-多用户隧道)).
+   - For split routing, WARP outbounds, or multi-hop chains, visit **Routing & Outbounds** (`/routing`) for Xray or sing-box (or jump from the node's Core Slot). See [Technical Reference (ZH) · Multi-Core Routing](docs/technical-reference.md#多内核路由与出站入口).
+4. **Create Clients & Distribute Subscriptions**
+   - Visit **Clients** (`/clients`) to create accounts and bind inbounds across nodes and cores (supports select-all / clear-all).
+   - Copy the aggregated subscription URL (default `/sub/{subId}`, customizable sub-path; supports `?format=raw`, `?format=clash`, `?format=singbox`, `?format=info`, plus a bilingual status page when opened in a browser) or scan the QR code. Single-node share dialogs lead with the inbound remark and toggle cleanly between standard links and Clash (Mihomo) `proxies` YAML.
+   - Adjust appearance (light/dark/system, flat/elevated, color palette) and admin credentials in **Settings** (`/settings`).
+
+## Build and Test from Source
+
+```bash
+# Build Master (with embedded frontend) plus linux/amd64 and linux/arm64 Agents
+make build
+
+# Build versioned deployment artifacts (bin/mcui-master & bin/mcui-agent-linux-{amd64,arm64})
+make build VERSION=vX.Y.Z
+
+# Run full race tests (end-to-end: enroll -> core install -> inbound push -> traffic -> sub)
+make test
+```
+
+- **Agent-only build & test**: `go build ./cmd/agent` and `go test ./internal/agent/...`.
+- **Version injection**: Both Master and Agent expose `-version`, injected automatically by GitHub Releases and GHCR builds (local builds without injection report `dev`; pass `--build-arg AGENT_VERSION=vX.Y.Z` for manual Docker builds). Upgrading the Master image does not automatically upgrade deployed Agents—use **Update Agent** in the panel or the manual node command.
+- **Real-core integration tests & internals**: See [Technical Reference (ZH) · Build & Real-Core Tests](docs/technical-reference.md#开发构建与真实内核测试) for running tests against local `xray`, `sing-box`, `mita`/`mieru`, or official Tsubasa binaries, plus config validation, LKG rollback, and telemetry smoothing details.
+
+## Documentation
+
+> Note: The linked deep-dive documents below are currently written in Simplified Chinese.
+
+| Document | Description |
+| --- | --- |
+| **[Technical Reference](docs/technical-reference.md)** | Detailed inbound parameters, subscription & Clash compatibility, Agent installer & CLI flags, core lifecycle & telemetry, and real-core tests. |
+| **[Contributing Guide](CONTRIBUTING.md)** | Dev environment setup, repository layout, frontend/backend workflow, adding a new core, and commit guidelines. |
+| **[Development Roadmap](docs/development-roadmap.md)** | Architecture principles and phased roadmap. |
+| **[v1.0.0 Audit & Fix Report](docs/v1.0.0-audit-report-2026-11-29.md)** | Issue list, fix scope, and verification results from the v1.0.0 review. |
+| **[Pre-Release Security Review (2026-11-29)](docs/security-review-2026-11-29.md)** | Identified findings, preconditions, remediation guidance, and verification status. |
+
+## Acknowledgments
+
+MCUI draws inspiration from the following open-source projects:
+
+- **[MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui)**: Panel UX, centralized client management approach, and frontend stack choices.
+- **[ike-sh/NoBrand-OneClick](https://github.com/ike-sh/NoBrand-OneClick)**: Mieru (`mita`) inbound profile presets and traffic mode design.
+
+## License
+
+Released under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.
