@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -125,26 +126,43 @@ func main() {
 		}()
 	}
 
-	go func() {
-		<-ctx.Done()
-		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = httpSrv.Shutdown(sctx)
-		if subSrv != nil {
-			_ = subSrv.Shutdown(sctx)
-		}
-	}()
-
 	slog.Info("mcui-master listening", "addr", *addr, "tls", tlsEnabled, "version", MasterVersion)
-	if tlsEnabled {
-		err = httpSrv.ListenAndServeTLS(*tlsCert, *tlsKey)
-	} else {
-		err = httpSrv.ListenAndServe()
-	}
+	err = serveUntilShutdown(ctx, func() error {
+		if tlsEnabled {
+			return httpSrv.ListenAndServeTLS(*tlsCert, *tlsKey)
+		}
+		return httpSrv.ListenAndServe()
+	}, httpSrv, subSrv)
 	if err != nil && err != http.ErrServerClosed {
 		slog.Error("server exited with error", "err", err)
 		os.Exit(1)
 	}
+}
+
+// ListenAndServe returns as soon as Shutdown closes the listener. Keep main
+// alive until both servers finish draining requests under one deadline.
+func serveUntilShutdown(ctx context.Context, serve func() error, servers ...*http.Server) error {
+	done := make(chan error, 1)
+	go func() { done <- serve() }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, srv := range servers {
+		if srv != nil {
+			wg.Go(func() {
+				if err := srv.Shutdown(shutdownCtx); err != nil {
+					slog.Warn("HTTP shutdown failed", "addr", srv.Addr, "err", err)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	return <-done
 }
 
 func validateTLSOptions(cert, key string) (bool, error) {

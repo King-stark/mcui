@@ -436,6 +436,8 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 | `-tls-key` | 空 | 可选 TLS 私钥 PEM 文件路径 |
 | `-trusted-proxies` | `127.0.0.1/32,::1/128`（可用 `MCUI_TRUSTED_PROXIES` 覆盖） | 信任读取 `X-Forwarded-For`、`X-Real-IP` 与 `X-Forwarded-Proto` 的反代 IP/CIDR；Docker 部署且前置反代或 `cloudflared` 经桥接网络转发时，需手动追加 Docker 网关或反代容器的 IP/CIDR（例如 `172.16.0.0/12` 或精确的 `/32`） |
 
+收到 `SIGINT` 或 `SIGTERM` 后，Master 同时关闭面板和独立订阅监听，最多共等待 5 秒让正在处理的 HTTP 请求完成。已升级的 WebSocket 连接不在 HTTP 等待范围内。
+
 `-tls-cert` 与 `-tls-key` 必须同时提供或同时省略。只提供一个参数时，Master 会在打开数据库和监听端口前退出，不会静默退回 HTTP。两者都省略时监听协议仍由 `-addr` 和前置反向代理决定。
 
 #### `mcui-agent` 关键参数与远程一键更新
