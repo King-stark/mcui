@@ -41,7 +41,7 @@ func seedProfileClient(t *testing.T, db *gorm.DB) model.Client {
 
 func TestSubscriptionCenterEmptyLists(t *testing.T) {
 	_, _, handler, admin, _ := setupPhase3TestServer(t)
-	for _, resource := range []string{"clients", "inbounds", "subscriptions/groups", "subscriptions/profiles", "subscriptions/templates"} {
+	for _, resource := range []string{"clients", "inbounds", "subscriptions/groups", "subscriptions/profiles", "subscriptions/templates", "subscriptions/remotes"} {
 		req := httptest.NewRequest(http.MethodGet, "/api/"+resource, nil)
 		req.Header.Set("Authorization", "Bearer "+admin)
 		rec := httptest.NewRecorder()
@@ -180,7 +180,7 @@ func TestSubscriptionCenterEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, resource := range []string{"profiles", "groups", "templates"} {
+	for _, resource := range []string{"profiles", "groups", "templates", "remotes"} {
 		call(handler, "GET", base+resource, "", nil, 401)
 		call(handler, "GET", base+resource, ro.Plaintext, nil, 403)
 	}

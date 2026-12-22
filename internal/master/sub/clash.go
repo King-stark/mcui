@@ -282,11 +282,9 @@ func BuildClashYAML(bundle *SubscriptionBundle, skipProtocols map[string]bool) s
 	}
 
 	tpl := renderTemplate(bundle.Template, "clash", proxyNames)
+	override, _ := parseClashOverride(bundle.ClashOverride) // Ignore invalid stored overrides in full.
 	var b strings.Builder
-	fmt.Fprintf(&b, "mixed-port: %d\n", tpl.MixedPort)
-	b.WriteString("allow-lan: false\n")
-	b.WriteString("mode: rule\n")
-	b.WriteString("log-level: info\n")
+	override.writeHeader(&b, tpl.MixedPort)
 	b.WriteString("proxies:\n")
 	if len(proxyBlocks) > 0 {
 		b.WriteString(strings.Join(proxyBlocks, "\n"))
@@ -314,7 +312,12 @@ func BuildClashYAML(bundle *SubscriptionBundle, skipProtocols map[string]bool) s
 		}
 	}
 	b.WriteString("rules:\n")
-	b.WriteString("  - MATCH," + tpl.GroupName + "\n")
+	for _, rule := range override.rules {
+		b.WriteString("  - " + yamlQuoted(rule) + "\n")
+	}
+	if !override.replace {
+		b.WriteString("  - MATCH," + tpl.GroupName + "\n")
+	}
 	return b.String()
 }
 

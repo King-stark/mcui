@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 )
 
+var ErrDefaultProfile = errors.New("unset or replace the client's default profile before deleting it")
 var ErrGroupInUse = errors.New("group is assigned to a subscription profile; detach it before deleting")
 
 // ProfileShareID binds the public identifier to the client's current subscription.
@@ -32,6 +33,18 @@ func validateCatalogName(name string) error {
 		return errors.New("name must contain 1 to 64 characters without control characters")
 	}
 	return nil
+}
+
+// SQLite cannot upgrade a stale read snapshot to a writer, even with
+// busy_timeout. Reserve the writer before checking references so concurrent
+// writes (including API token usage updates) wait rather than invalidate them.
+func (s *Service) catalogWrite(ctx context.Context, change func(*gorm.DB) error) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("UPDATE subscription_profiles SET id = id WHERE 0").Error; err != nil {
+			return err
+		}
+		return change(tx)
+	})
 }
 
 // Validate the set without reordering the slice used by the renderer.
@@ -70,7 +83,7 @@ func (s *Service) SaveGroup(ctx context.Context, g *model.SubscriptionGroup) err
 	if g.Region != "" && !isRegionCode(g.Region) {
 		return errors.New("region must be a two-letter uppercase country code")
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.catalogWrite(ctx, func(tx *gorm.DB) error {
 		if err := validateCatalogIDs(tx, &model.Inbound{}, "inboundIds", g.InboundIDs); err != nil {
 			return err
 		}
@@ -82,7 +95,7 @@ func (s *Service) SaveGroup(ctx context.Context, g *model.SubscriptionGroup) err
 }
 
 func (s *Service) DeleteGroup(ctx context.Context, id uint) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.catalogWrite(ctx, func(tx *gorm.DB) error {
 		var refs int64
 		if err := tx.Model(&model.SubscriptionProfile{}).
 			Where("EXISTS (SELECT 1 FROM json_each(group_ids) WHERE value = ?)", id).
@@ -117,8 +130,30 @@ func validateProfileRefs(db *gorm.DB, p *model.SubscriptionProfile) (string, err
 	if err := db.Select("sub_id").First(&client, p.ClientID).Error; err != nil {
 		return "", fmt.Errorf("clientId: %w", err)
 	}
-	if err := validateCatalogIDs(db, &model.SubscriptionGroup{}, "groupIds", p.GroupIDs); err != nil {
-		return "", err
+	if !p.FollowClient && len(p.GroupIDs)+len(p.InboundIDs)+len(p.RemoteIDs) == 0 {
+		return "", errors.New("select at least one subscription source")
+	}
+	if len(p.RemoteIDs) > 8 {
+		return "", errors.New("select at most 8 remote subscriptions")
+	}
+	for _, ref := range []struct {
+		table any
+		field string
+		ids   []uint
+	}{
+		{&model.SubscriptionGroup{}, "groupIds", p.GroupIDs},
+		{&model.Inbound{}, "inboundIds", p.InboundIDs},
+		{&model.SubscriptionRemote{}, "remoteIds", p.RemoteIDs},
+	} {
+		if len(ref.ids) > 0 {
+			if err := validateCatalogIDs(db, ref.table, ref.field, ref.ids); err != nil {
+				return "", err
+			}
+		}
+	}
+	// JSON serializer maps nil to SQL NULL; group_ids is NOT NULL in older databases.
+	if p.GroupIDs == nil {
+		p.GroupIDs = []uint{}
 	}
 	if p.TemplateID != 0 {
 		if err := db.Select("id").First(&model.SubscriptionTemplate{}, p.TemplateID).Error; err != nil {
@@ -150,10 +185,15 @@ func (s *Service) ListProfiles(ctx context.Context) ([]model.SubscriptionProfile
 }
 
 func (s *Service) SaveProfile(ctx context.Context, p *model.SubscriptionProfile) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.catalogWrite(ctx, func(tx *gorm.DB) error {
 		subID, err := validateProfileRefs(tx, p)
 		if err != nil {
 			return err
+		}
+		if p.IsDefault {
+			if err := tx.Model(&model.SubscriptionProfile{}).Where("client_id = ? AND is_default = 1 AND id <> ?", p.ClientID, p.ID).Update("is_default", false).Error; err != nil {
+				return err
+			}
 		}
 		if p.ID == 0 {
 			p.Secret, err = crypto.RandomHex(24)
@@ -172,7 +212,7 @@ func (s *Service) SaveProfile(ctx context.Context, p *model.SubscriptionProfile)
 				return errors.New("clientId cannot be changed")
 			}
 			p.Secret = old.Secret
-			if err := tx.Select("Name", "GroupIDs", "Enabled", "Options", "TemplateID").Updates(p).Error; err != nil {
+			if err := tx.Select("Name", "GroupIDs", "InboundIDs", "RemoteIDs", "FollowClient", "IsDefault", "Enabled", "Options", "TemplateID").Updates(p).Error; err != nil {
 				return err
 			}
 		}
@@ -182,7 +222,16 @@ func (s *Service) SaveProfile(ctx context.Context, p *model.SubscriptionProfile)
 }
 
 func (s *Service) DeleteProfile(ctx context.Context, id uint) error {
-	return catalogChange(s.db.WithContext(ctx).Delete(&model.SubscriptionProfile{}, id))
+	return s.catalogWrite(ctx, func(tx *gorm.DB) error {
+		var p model.SubscriptionProfile
+		if err := tx.Select("is_default").First(&p, id).Error; err != nil {
+			return err
+		}
+		if p.IsDefault {
+			return ErrDefaultProfile
+		}
+		return catalogChange(tx.Delete(&model.SubscriptionProfile{}, id))
+	})
 }
 
 func catalogChange(result *gorm.DB) error {

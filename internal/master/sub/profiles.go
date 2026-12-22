@@ -12,15 +12,14 @@ import (
 // A non-nil plan always limits the set of authorized inbounds. In particular an
 // empty result is not an instruction to fall back to the client's full feed.
 type profilePlan struct {
-	groups   []model.SubscriptionGroup
-	options  model.SubscriptionOptions
-	template *model.SubscriptionTemplate
+	groups       []model.SubscriptionGroup
+	followClient bool
+	remoteIDs    []uint
+	options      model.SubscriptionOptions
+	template     *model.SubscriptionTemplate
 }
 
 func (s *Service) loadPlan(p model.SubscriptionProfile) (*profilePlan, error) {
-	if len(p.GroupIDs) == 0 {
-		return nil, gorm.ErrRecordNotFound
-	}
 	var groups []model.SubscriptionGroup
 	if err := s.db.Where("id IN ?", p.GroupIDs).Find(&groups).Error; err != nil {
 		return nil, err
@@ -29,13 +28,17 @@ func (s *Service) loadPlan(p model.SubscriptionProfile) (*profilePlan, error) {
 	for _, group := range groups {
 		byID[group.ID] = group
 	}
-	plan := &profilePlan{options: p.Options}
+	plan := &profilePlan{options: p.Options, followClient: p.FollowClient, remoteIDs: p.RemoteIDs}
 	for _, id := range p.GroupIDs {
 		group, ok := byID[id]
 		if !ok {
 			return nil, gorm.ErrRecordNotFound
 		}
 		plan.groups = append(plan.groups, group)
+	}
+	// Empty after inbound deletion is a valid, intentionally empty plan.
+	if len(p.InboundIDs) > 0 {
+		plan.groups = append(plan.groups, model.SubscriptionGroup{InboundIDs: p.InboundIDs})
 	}
 	if p.TemplateID != 0 {
 		var tpl model.SubscriptionTemplate

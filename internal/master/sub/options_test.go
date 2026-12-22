@@ -89,6 +89,8 @@ func TestProfileName(t *testing.T) {
 func TestValidateOptionsRejectsInvalidFields(t *testing.T) {
 	for _, opts := range []model.SubscriptionOptions{
 		{RenamePattern: "("}, {RenameReplacement: "$1"}, {Sort: "random"},
+		{RenameRules: []model.RenameRule{{Pattern: "ok"}, {Pattern: "("}}},
+		{RenameRules: make([]model.RenameRule, 33)}, {ClashOverride: "proxies: []"},
 		{Protocols: []string{"unknown"}}, {Regions: []string{"USA"}},
 		{Include: "a\nb"}, {Prefix: "\x00"}, {Suffix: "\u2028"},
 		{RenamePattern: strings.Repeat(".", 257)},

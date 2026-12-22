@@ -81,15 +81,18 @@ func TestSubscriptionCatalogValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, alter := range map[string]func(*model.SubscriptionProfile){
-		"blank name":       func(p *model.SubscriptionProfile) { p.Name = " " },
-		"name too long":    func(p *model.SubscriptionProfile) { p.Name = strings.Repeat("x", 65) },
-		"zero client":      func(p *model.SubscriptionProfile) { p.ClientID = 0 },
-		"missing client":   func(p *model.SubscriptionProfile) { p.ClientID = 999 },
-		"empty groups":     func(p *model.SubscriptionProfile) { p.GroupIDs = nil },
-		"duplicate groups": func(p *model.SubscriptionProfile) { p.GroupIDs = []uint{g.ID, g.ID} },
-		"missing group":    func(p *model.SubscriptionProfile) { p.GroupIDs = []uint{g.ID, 999} },
-		"missing template": func(p *model.SubscriptionProfile) { p.TemplateID = 999 },
-		"invalid options":  func(p *model.SubscriptionProfile) { p.Options.Sort = "invalid" },
+		"blank name":        func(p *model.SubscriptionProfile) { p.Name = " " },
+		"name too long":     func(p *model.SubscriptionProfile) { p.Name = strings.Repeat("x", 65) },
+		"zero client":       func(p *model.SubscriptionProfile) { p.ClientID = 0 },
+		"missing client":    func(p *model.SubscriptionProfile) { p.ClientID = 999 },
+		"empty groups":      func(p *model.SubscriptionProfile) { p.GroupIDs = nil },
+		"duplicate groups":  func(p *model.SubscriptionProfile) { p.GroupIDs = []uint{g.ID, g.ID} },
+		"missing group":     func(p *model.SubscriptionProfile) { p.GroupIDs = []uint{g.ID, 999} },
+		"missing template":  func(p *model.SubscriptionProfile) { p.TemplateID = 999 },
+		"missing inbound":   func(p *model.SubscriptionProfile) { p.InboundIDs = []uint{999} },
+		"duplicate inbound": func(p *model.SubscriptionProfile) { p.InboundIDs = []uint{1, 1} },
+		"missing remote":    func(p *model.SubscriptionProfile) { p.RemoteIDs = []uint{999} },
+		"invalid options":   func(p *model.SubscriptionProfile) { p.Options.Sort = "invalid" },
 	} {
 		draft := valid
 		alter(&draft)

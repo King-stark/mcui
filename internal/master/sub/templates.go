@@ -131,7 +131,7 @@ func (s *Service) DeleteTemplate(ctx context.Context, id uint) error {
 }
 
 func (s *Service) changeTemplate(ctx context.Context, id uint, replacement *model.SubscriptionTemplate) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.catalogWrite(ctx, func(tx *gorm.DB) error {
 		var current model.SubscriptionTemplate
 		if err := tx.First(&current, id).Error; err != nil {
 			return err

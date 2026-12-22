@@ -16,7 +16,7 @@ func TestHostRuleExpansionAndOrdering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	if err := gdb.AutoMigrate(&model.Node{}, &model.Inbound{}, &model.Client{}, &model.ClientInbound{}, &model.InboundHostRule{}); err != nil {
+	if err := gdb.AutoMigrate(&model.Node{}, &model.Inbound{}, &model.Client{}, &model.ClientInbound{}, &model.InboundHostRule{}, &model.SubscriptionProfile{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 

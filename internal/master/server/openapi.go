@@ -513,13 +513,24 @@ func buildOpenAPISpec() map[string]any {
 				"put":    makeOp(opOpts{summary: "Replace group membership and region", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}, hasBody: true}),
 				"delete": makeOp(opOpts{summary: "Delete unused group", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}}),
 			},
+			"/api/subscriptions/remotes": map[string]any{
+				"get":  makeOp(opOpts{summary: "List remote subscription metadata without URLs or credentials", tag: "Subscriptions", scope: "admin"}),
+				"post": makeOp(opOpts{summary: "Fetch and save a remote subscription (name, public HTTPS url)", tag: "Subscriptions", scope: "admin", hasBody: true, successCode: "201"}),
+			},
+			"/api/subscriptions/remotes/{id}": map[string]any{
+				"put":    makeOp(opOpts{summary: "Replace and fetch a remote subscription (empty url keeps the source)", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}, hasBody: true}),
+				"delete": makeOp(opOpts{summary: "Delete unused remote subscription", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}}),
+			},
+			"/api/subscriptions/remotes/{id}/refresh": map[string]any{
+				"post": makeOp(opOpts{summary: "Refresh a remote subscription snapshot", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}}),
+			},
 			"/api/subscriptions/profiles": map[string]any{
 				"get":  makeOp(opOpts{summary: "List profiles and their private share IDs", tag: "Subscriptions", scope: "admin"}),
-				"post": makeOp(opOpts{summary: "Create profile (name, clientId, enabled, groupIds, templateId, options)", tag: "Subscriptions", scope: "admin", hasBody: true, successCode: "201"}),
+				"post": makeOp(opOpts{summary: "Create profile (name, clientId, enabled, isDefault, followClient, groupIds, inboundIds, remoteIds, templateId, options)", tag: "Subscriptions", scope: "admin", hasBody: true, successCode: "201"}),
 			},
 			"/api/subscriptions/profiles/{id}": map[string]any{
 				"put":    makeOp(opOpts{summary: "Replace a profile without changing its owner", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}, hasBody: true}),
-				"delete": makeOp(opOpts{summary: "Delete a profile and invalidate its URL", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}}),
+				"delete": makeOp(opOpts{summary: "Delete a non-default profile and invalidate its URL", tag: "Subscriptions", scope: "admin", params: []map[string]any{idParam}}),
 			},
 			"/api/subscriptions/preview": map[string]any{
 				"post": makeOp(opOpts{summary: "Render an unsaved profile as enabled (contains client credentials)", tag: "Subscriptions", scope: "admin", hasBody: true, params: []map[string]any{queryParam("format", "string", "raw (default), clash, singbox, surge, loon or qx")}}),

@@ -24,5 +24,15 @@ func detachGroupInbounds(tx *gorm.DB, ids []uint) error {
 			return err
 		}
 	}
+	var profiles []model.SubscriptionProfile
+	if err := tx.Where("EXISTS (SELECT 1 FROM json_each(inbound_ids) WHERE value IN ?)", ids).Find(&profiles).Error; err != nil {
+		return err
+	}
+	for _, p := range profiles {
+		p.InboundIDs = slices.DeleteFunc(p.InboundIDs, func(id uint) bool { return removed[id] })
+		if err := tx.Select("InboundIDs").Updates(&p).Error; err != nil {
+			return err
+		}
+	}
 	return nil
 }

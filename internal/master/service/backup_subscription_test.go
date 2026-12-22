@@ -20,7 +20,9 @@ func TestBackupSubscriptionCatalogRoundTrip(t *testing.T) {
 		ID: 4, Name: "Custom", Format: "clash", GroupName: "Choose", MixedPort: 7890,
 		TestURL: "https://example.com/check", IntervalSeconds: 300,
 	}
+	remote := model.SubscriptionRemote{ID: 1, Name: "External", URL: "https://example.org/token", Count: 1, Entries: []model.RemoteEntry{{Name: "Edge", Link: "trojan://p@edge.example.org:443"}}}
 	profile := model.SubscriptionProfile{
+		RemoteIDs: []uint{1}, InboundIDs: []uint{8}, IsDefault: true,
 		ID: 5, Name: "Mobile", ClientID: 7, GroupIDs: []uint{3, 2}, TemplateID: 4,
 		Secret: strings.Repeat("ab", 24), Enabled: false,
 		Options: model.SubscriptionOptions{Regions: []string{"JP"}, AddFlag: true, Sort: "region"},
@@ -29,7 +31,7 @@ func TestBackupSubscriptionCatalogRoundTrip(t *testing.T) {
 		&model.Inbound{ID: 6, Tag: "https", Port: 443},
 		&model.Inbound{ID: 8, Tag: "http", Port: 80},
 		&model.Client{ID: 7, Email: "user", SubID: "original"},
-		&groups, &template, &profile,
+		&groups, &template, &remote, &profile,
 	} {
 		if err := gdb.Create(row).Error; err != nil {
 			t.Fatal(err)
@@ -50,14 +52,18 @@ func TestBackupSubscriptionCatalogRoundTrip(t *testing.T) {
 	}
 	var restoredGroups []model.SubscriptionGroup
 	var restoredTemplates []model.SubscriptionTemplate
+	var restoredRemotes []model.SubscriptionRemote
 	var restoredProfiles []model.SubscriptionProfile
-	for _, rows := range []any{&restoredGroups, &restoredTemplates, &restoredProfiles} {
+	for _, rows := range []any{&restoredGroups, &restoredTemplates, &restoredRemotes, &restoredProfiles} {
 		if err := gdb.Order("id").Find(rows).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	if !reflect.DeepEqual(restoredGroups, groups) || !reflect.DeepEqual(restoredTemplates, []model.SubscriptionTemplate{template}) {
 		t.Fatal("restore did not replace groups and templates with their snapshot versions")
+	}
+	if !reflect.DeepEqual(restoredRemotes, []model.SubscriptionRemote{remote}) {
+		t.Fatal("lost remote snapshot")
 	}
 	if !reflect.DeepEqual(restoredProfiles, []model.SubscriptionProfile{profile}) {
 		t.Fatal("restore lost profile state, order, options or secret")
@@ -68,7 +74,7 @@ func TestBackupPreCatalogSnapshotClearsSubscriptionData(t *testing.T) {
 	gdb, dir := openTestDB(t)
 	svc := NewBackupService(gdb, dir)
 	ctx := t.Context()
-	tables := []any{&model.SubscriptionGroup{}, &model.SubscriptionTemplate{}, &model.SubscriptionProfile{}}
+	tables := []any{&model.SubscriptionGroup{}, &model.SubscriptionTemplate{}, &model.SubscriptionRemote{}, &model.SubscriptionProfile{}}
 	if err := gdb.Migrator().DropTable(tables...); err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +88,7 @@ func TestBackupPreCatalogSnapshotClearsSubscriptionData(t *testing.T) {
 	for _, row := range []any{
 		&model.SubscriptionGroup{ID: 1, Name: "later", InboundIDs: []uint{1}},
 		&model.SubscriptionTemplate{ID: 1, Name: "later", Format: "clash"},
+		&model.SubscriptionRemote{Name: "later", Entries: []model.RemoteEntry{}},
 		&model.SubscriptionProfile{ClientID: 1, Name: "later", GroupIDs: []uint{1}, TemplateID: 1, Secret: "later"},
 	} {
 		if err := gdb.Create(row).Error; err != nil {

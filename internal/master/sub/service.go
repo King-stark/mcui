@@ -39,13 +39,14 @@ type ShareLinkItem struct {
 }
 
 type SubscriptionBundle struct {
-	Template     *model.SubscriptionTemplate `json:"-"`
-	Client       model.Client                `json:"client"`
-	Links        []string                    `json:"links"`
-	LinkItems    []ShareLinkItem             `json:"linkItems"`
-	RawB64       string                      `json:"rawBase64"`
-	SingboxItems []map[string]any            `json:"-"`
-	Preview      *SubscriptionPreview        `json:"preview,omitempty"`
+	ClashOverride string                      `json:"-"`
+	Template      *model.SubscriptionTemplate `json:"-"`
+	Client        model.Client                `json:"client"`
+	Links         []string                    `json:"links"`
+	LinkItems     []ShareLinkItem             `json:"linkItems"`
+	RawB64        string                      `json:"rawBase64"`
+	SingboxItems  []map[string]any            `json:"-"`
+	Preview       *SubscriptionPreview        `json:"preview,omitempty"`
 }
 
 func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionBundle, error) {
@@ -53,12 +54,33 @@ func (s *Service) BuildBySubID(subID string, appendNode ...bool) (*SubscriptionB
 }
 
 func (s *Service) buildBySubID(subID string, appendNode bool, preview *SubscriptionPreview, lists bool) (*SubscriptionBundle, error) {
-	var cl model.Client
-	if err := s.db.Where("sub_id = ?", strings.TrimSpace(subID)).First(&cl).Error; err != nil {
-		return nil, err
-	}
-
-	return s.buildForClient(cl, appendNode, preview, lists, nil)
+	var bundle *SubscriptionBundle
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var cl model.Client
+		if err := tx.Where("sub_id = ?", strings.TrimSpace(subID)).First(&cl).Error; err != nil {
+			return err
+		}
+		var p model.SubscriptionProfile
+		if err := tx.Where("client_id = ? AND is_default = 1", cl.ID).Limit(1).Find(&p).Error; err != nil {
+			return err
+		}
+		reader := NewService(tx)
+		var plan *profilePlan
+		var err error
+		if p.ID != 0 {
+			// A disabled default must never fall back to the unrestricted client feed.
+			plan = &profilePlan{}
+			if p.Enabled {
+				plan, err = reader.loadPlan(p)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		bundle, err = reader.buildForClient(cl, appendNode, preview, lists, plan)
+		return err
+	})
+	return bundle, err
 }
 
 func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *SubscriptionPreview, lists bool, plan *profilePlan) (*SubscriptionBundle, error) {
@@ -70,6 +92,7 @@ func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *Subs
 	}
 	if plan != nil {
 		bundle.Template = plan.template
+		bundle.ClashOverride = plan.options.ClashOverride
 	}
 	status := "active"
 	switch {
@@ -91,9 +114,6 @@ func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *Subs
 	if err := s.db.Where("client_id = ?", cl.ID).Order("inbound_id ASC").Find(&links).Error; err != nil {
 		return nil, err
 	}
-	if len(links) == 0 {
-		return bundle, nil
-	}
 
 	ibIDs := make([]uint, len(links))
 	bindingByInbound := make(map[uint]model.ClientInbound, len(links))
@@ -109,9 +129,6 @@ func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *Subs
 	}
 	if err := query.Order("sort_order ASC, id ASC").Find(&inbounds).Error; err != nil {
 		return nil, err
-	}
-	if len(inbounds) == 0 {
-		return bundle, nil
 	}
 
 	var hostRules []model.InboundHostRule
@@ -132,12 +149,28 @@ func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *Subs
 		nodeMap[n.ID] = n
 	}
 
+	var entries []selectedEntry
 	var rename func(string, string) string
 	var regions map[uint]string
 	if plan != nil {
-		inbounds = ProcessInbounds(inbounds, plan.groups, nodeMap, plan.options)
+		if plan.followClient {
+			ids := make([]uint, 0, len(inbounds))
+			for _, ib := range inbounds {
+				ids = append(ids, ib.ID)
+			}
+			plan.groups = append(plan.groups, model.SubscriptionGroup{InboundIDs: ids})
+		}
+		remotes, err := s.loadRemotes(plan.remoteIDs)
+		if err != nil {
+			return nil, err
+		}
+		entries = selectEntries(inbounds, plan.groups, nodeMap, remotes, plan.options)
 		regions = InboundRegions(plan.groups)
 		rename = NewProfileNamer(plan.options)
+	} else {
+		for i := range inbounds {
+			entries = append(entries, selectedEntry{inbound: &inbounds[i]})
+		}
 	}
 	if lists {
 		if err := s.setShadowsocksCounts(inbounds); err != nil {
@@ -145,7 +178,11 @@ func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *Subs
 		}
 	}
 	remarkCounts := make(map[string]int)
-	for _, ib := range inbounds {
+	for _, entry := range entries {
+		ib := entry.inbound
+		if ib == nil {
+			continue
+		}
 		if _, ok := nodeMap[ib.NodeID]; ok && ib.Enable {
 			remarkCounts[ib.Remark]++
 		}
@@ -230,7 +267,12 @@ func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *Subs
 		}
 	}
 
-	for _, ib := range inbounds {
+	for i, entry := range entries {
+		if entry.remote != nil {
+			bundle.appendRemote(entry, i, rename, usedNames)
+			continue
+		}
+		ib := *entry.inbound
 		node, ok := nodeMap[ib.NodeID]
 		if !ib.Enable {
 			preview.skip(ib, node.Name, "", "inbound_disabled")

@@ -37,7 +37,7 @@ func TestPhase4MieruHostRulePortOverrideAndSingboxShadowTLSFilter(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := gdb.AutoMigrate(&model.Node{}, &model.Inbound{}, &model.Client{}, &model.ClientInbound{}, &model.InboundHostRule{}); err != nil {
+	if err := gdb.AutoMigrate(&model.Node{}, &model.Inbound{}, &model.Client{}, &model.ClientInbound{}, &model.InboundHostRule{}, &model.SubscriptionProfile{}); err != nil {
 		t.Fatal(err)
 	}
 	node := model.Node{Name: "hk", PublicHost: "origin.example.com", Enabled: true}
