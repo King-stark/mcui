@@ -59,6 +59,7 @@ func buildOpenAPISpec() map[string]any {
 		multipart   string
 		params      []map[string]any
 		respDesc    string
+		successCode string
 		binaryResp  bool
 		extraStatus map[string]any
 	}
@@ -82,7 +83,10 @@ func buildOpenAPISpec() map[string]any {
 			}
 		}
 
-		responses := map[string]any{"200": okResp}
+		if o.successCode == "" {
+			o.successCode = "200"
+		}
+		responses := map[string]any{o.successCode: okResp}
 		if o.scope != "public" {
 			responses["401"] = map[string]any{"description": "Unauthorized"}
 			responses["403"] = map[string]any{"description": "Insufficient token scope or session required"}
@@ -158,6 +162,17 @@ func buildOpenAPISpec() map[string]any {
 						"username": map[string]any{"type": "string"},
 						"password": map[string]any{"type": "string"},
 						"totpCode": map[string]any{"type": "string"},
+					},
+				},
+				"AgentBatchUpdateRequest": map[string]any{
+					"type":     "object",
+					"required": []string{"nodeIds", "targetVersion"},
+					"properties": map[string]any{
+						"nodeIds": map[string]any{
+							"type": "array", "minItems": 1, "uniqueItems": true,
+							"items": map[string]any{"type": "integer", "minimum": 1},
+						},
+						"targetVersion": map[string]any{"type": "string", "minLength": 1, "description": "Confirmed latest release tag for the configured channel."},
 					},
 				},
 				"NodeInput": map[string]any{
@@ -376,8 +391,17 @@ func buildOpenAPISpec() map[string]any {
 			"/api/nodes/{id}/reconcile": map[string]any{
 				"post": makeOp(opOpts{summary: "Force push desired core configs to node", tag: "Nodes", scope: "admin", params: []map[string]any{idParam}}),
 			},
+			"/api/nodes/agent/batch-update": map[string]any{
+				"post": makeOp(opOpts{
+					summary: "Queue Agent updates for selected nodes",
+					tag:     "Nodes", scope: "admin", bodyRef: "AgentBatchUpdateRequest",
+					successCode: "202",
+					respDesc:    "obj contains batch id, targetVersion, accepted node IDs and skipped reasons keyed by node ID. Acceptance does not confirm installation.",
+					extraStatus: map[string]any{"400": map[string]any{"description": "Invalid selection, changed release or update preparation failed"}},
+				}),
+			},
 			"/api/nodes/{id}/agent/update": map[string]any{
-				"post": makeOp(opOpts{summary: "Trigger remote Agent self-update over tunnel", tag: "Nodes", scope: "admin", params: []map[string]any{idParam}}),
+				"post": makeOp(opOpts{summary: "Trigger remote Agent self-update over tunnel", tag: "Nodes", scope: "admin", successCode: "202", params: []map[string]any{idParam}}),
 			},
 			"/api/nodes/{id}/probe-outbounds": map[string]any{
 				"post": makeOp(opOpts{summary: "Probe node Xray or sing-box outbound connectivity & latency", tag: "Routing", scope: "admin", hasBody: true, params: []map[string]any{idParam}}),
