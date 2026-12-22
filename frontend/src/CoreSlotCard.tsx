@@ -134,7 +134,7 @@ export default function CoreSlotCard({
 
   return (
     <Card
-      className="mcui-core-slot-card"
+      className={`mcui-core-slot-card${slot.installed ? '' : ' mcui-core-slot-card--idle'}`}
       size="small"
       title={
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>

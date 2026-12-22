@@ -1448,7 +1448,7 @@ export default function InboundsPage() {
             placeholder={tx('搜索备注 / 端口', 'Search remark / port')}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            style={{ width: 168 }}
+            style={{ flex: '1 1 168px', minWidth: 150, maxWidth: 220 }}
           />
 
           {hasActiveFilters && (
@@ -1655,8 +1655,8 @@ export default function InboundsPage() {
                           style={{
                             color: watch?.lastCheckedAt
                               ? watch.lastOk
-                                ? '#16a34a'
-                                : '#dc2626'
+                                ? 'var(--mcui-success)'
+                                : 'var(--mcui-danger)'
                               : undefined,
                           }}
                           onClick={() => setRealityWatchInbound(r)}
@@ -1670,6 +1670,7 @@ export default function InboundsPage() {
             {
               title: tx('操作', 'Actions'),
               width: sortMode === 'custom' && !hasActiveFilters ? 160 : 118,
+              fixed: 'right',
               align: 'right',
               render: (_, r) => {
                 const realIdx = filtered.findIndex((ib) => ib.id === r.id);
@@ -1682,6 +1683,7 @@ export default function InboundsPage() {
                           size="small"
                           type="text"
                           icon={<ArrowUpOutlined />}
+                          aria-label={tx('上移排序', 'Move up')}
                           disabled={realIdx <= 0 || reorderMutation.isPending}
                           onClick={() => moveInboundRow(r.id, -1)}
                         />
@@ -1691,6 +1693,7 @@ export default function InboundsPage() {
                           size="small"
                           type="text"
                           icon={<ArrowDownOutlined />}
+                          aria-label={tx('下移排序', 'Move down')}
                           disabled={realIdx < 0 || realIdx >= filtered.length - 1 || reorderMutation.isPending}
                           onClick={() => moveInboundRow(r.id, 1)}
                         />
@@ -1698,7 +1701,13 @@ export default function InboundsPage() {
                     </>
                   )}
                   <Tooltip title={tx('编辑入站', 'Edit inbound')}>
-                    <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openEdit(r)} />
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<EditOutlined />}
+                      aria-label={tx('编辑入站', 'Edit inbound')}
+                      onClick={() => openEdit(r)}
+                    />
                   </Tooltip>
                   <Dropdown
                     trigger={['click']}
@@ -1719,12 +1728,23 @@ export default function InboundsPage() {
                       ],
                     }}
                   >
-                    <Tooltip title={tx('克隆 / 迁移', 'Clone / Migrate')}>
-                      <Button size="small" type="text" icon={<MoreOutlined />} />
-                    </Tooltip>
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<MoreOutlined />}
+                      title={tx('克隆 / 迁移', 'Clone / Migrate')}
+                      aria-label={tx('克隆 / 迁移', 'Clone / Migrate')}
+                    />
                   </Dropdown>
                   <Popconfirm title={tx('确认删除此入站？', 'Delete this inbound?')} onConfirm={() => deleteMutation.mutate(r.id)}>
-                    <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      title={tx('删除入站', 'Delete inbound')}
+                      aria-label={tx('删除入站', 'Delete inbound')}
+                    />
                   </Popconfirm>
                 </div>
                 );

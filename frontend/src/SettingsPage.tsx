@@ -18,6 +18,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { apiRequest, type AgentUpdateSettings, type User } from './api';
 import { useI18n, type Lang } from './i18n';
 import { APITokensAndDocsPanel, LDAPSyncPanel } from './SettingsEcosystemPanels';
@@ -50,6 +51,10 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
     { id: '3d', title: tx('精致微立体', 'Subtle 3D'), description: tx('高光描边与柔和景深，卡片与控件更具层次触感', 'Crisp highlights and soft depth for layered cards and controls') },
   ];
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const validTabs = new Set(['general', 'security', 'notifications', 'backup', 'api', 'ldap', 'audit']);
+  const requestedTab = searchParams.get('tab') || 'general';
+  const activeTab = validTabs.has(requestedTab) ? requestedTab : 'general';
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(false);
   const [form] = Form.useForm();
@@ -148,7 +153,16 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
       </div>
 
       <Tabs
-        defaultActiveKey="general"
+        activeKey={activeTab}
+        onChange={(nextKey) => {
+          const next = new URLSearchParams(searchParams);
+          if (nextKey === 'general') {
+            next.delete('tab');
+          } else {
+            next.set('tab', nextKey);
+          }
+          setSearchParams(next, { replace: true });
+        }}
         items={[
           {
             key: 'general',

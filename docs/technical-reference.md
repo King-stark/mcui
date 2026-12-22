@@ -83,7 +83,7 @@ API 的 `protocol` 为 `socks`（创建、更新也接受 `socks5`），`streamS
 
 ### 多内核路由与出站入口
 
-侧边栏「路由与出站」采用与入站管理一致的 **「先选节点，再选内核 (Core)」** 级联交互：先选定目标节点（展示在线状态与已安装内核标签），再选择该节点上的 Xray 或 sing-box 进行编排；首次进入时默认选择首个已安装受支持内核的节点及其首个已安装内核，此后会自动将当前所选节点与内核持久化至浏览器本地存储（`mcui.routing.lastSelection`），在切换到其他页面后再返回「路由与出站」时自动恢复切换前的节点与内核；切换节点时若新节点未安装当前内核，会自动回退到其已安装的受支持内核。节点内核卡片可直接进入对应配置（Xray 与 sing-box 均显式携带对应 `core` 参数），旧 sing-box 路由链接会跳转到统一入口。各 Core 的配置和下发状态独立；存在未保存修改时顶部会显示提示条（支持一键放弃修改或立即保存并下发），切换节点、切换内核或重新加载前也会弹出确认对话框防止误丢草稿。
+侧边栏「路由与出站」采用与入站管理一致的 **「先选节点，再选内核 (Core)」** 级联交互：先选定目标节点（展示在线状态与已安装内核标签），再选择该节点上的 Xray 或 sing-box 进行编排；首次进入时默认选择首个已安装受支持内核的节点及其首个已安装内核，此后会自动将当前所选节点与内核持久化至浏览器本地存储（`mcui.routing.lastSelection`），在切换到其他页面后再返回「路由与出站」时自动恢复切换前的节点与内核；切换节点时若新节点未安装当前内核，会自动回退到其已安装的受支持内核。节点内核卡片可直接进入对应配置（Xray 与 sing-box 均显式携带对应 `core` 参数），旧 sing-box 路由链接会跳转到统一入口。两个内核页面统一标题与保存文案（`保存并下发` / `Save & Deploy`）；各 Core 的配置和下发状态独立；存在未保存修改时顶部会显示提示条（支持一键放弃修改或立即保存并下发），切换节点、切换内核、重新加载、点击侧栏/品牌链接离开或关闭/刷新标签页（`beforeunload`）时均会提示确认防止误丢草稿。
 
 sing-box 路由与出站页面（`/routing?core=sing-box`）已与 Xray 对齐，采用 4 标签页结构：
 - **出站管理**：支持分享链接一键解析填充（`vless://`、`vmess://`、`trojan://`、`ss://`、`hy2://`、`tuic://`、`socks://`、`http://`）、批量链接 / Base64 订阅导入、从面板其他节点导入链式出站、JSON 导入/导出、完整协议及 TLS/REALITY/传输层表单、上游 `detour` 链式代理，以及 `endpoints`（如 WireGuard / WARP）折叠编辑；重命名或删除标签时自动检查并联动更新引用（`route.final`、规则 `outbound`、出站 `detour`、出站组 `outbounds`、规则集 `download_detour`、DNS `detour`）。
@@ -421,6 +421,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 
 - 管理写请求使用 Go 标准库跨源防护；携带请求体的 API 写请求要求 `application/json`，请求体上限为 2 MiB。浏览器 `/api/ws` 连接只允许相同 Host 的 Origin，受总连接数上限（128）、每客户端有界发送队列与心跳保活保护。管理面板 HTML 响应附带按请求随机生成的 CSP Nonce，HTTPS 响应附带 HSTS，独立订阅服务同样附带 `X-Frame-Options: DENY`，并对 `panelBasePath` 执行严格字符白名单校验与 HTML 转义。
 - **内嵌 Favicon 与静态图标**：`frontend/public/` 提供简洁几何 `M` 标识的 `favicon.svg`、`favicon.ico`（16×16 / 32×32）与 `apple-touch-icon.png`（180×180），随前端构建产物输出至 `internal/master/dist/` 并通过 `embed.FS` 内嵌进 `mcui-master`；静态图标响应设置 `Cache-Control: public, max-age=86400`，启用 `panelBasePath` 时由 `spaHandler` 自动重写图标 `href`，避免浏览器请求 `/favicon.ico` 落入 SPA HTML 回退。浏览器订阅状态页（`internal/master/sub/page.go`）使用同一图标的内联 `data:image/svg+xml` Favicon；主面板 `<meta name="theme-color">` 随明暗模式与视觉风格自动同步。
+- **前端导航与交互约定**：系统设置页当前页签通过 `?tab=` 同步至 URL，节点与客户端列表筛选条件（`q` / `status`）同步至 URL 便于刷新保留与分享；宽表（概览节点矩阵、入站、客户端、证书）操作列右侧固定；客户端列表仅外露高频操作（复制订阅、二维码/链接、编辑），低频与破坏性操作（访问日志、重置 SubID、重置流量、删除）收进「更多」下拉菜单并使用确认弹窗；移动端顶栏保留精简 WebSocket 在线状态点，图标按钮补充 `aria-label`，CSS 尊重 `prefers-reduced-motion`。
 - 对外集成（LDAP、SMTP、Webhook、S3、WebDAV、Telegram）默认启用 SSRF 防护，在拨号阶段拦截回环、Link-Local（含云元数据地址）与未授权私网地址并禁用 HTTP 自动重定向（内网集成场景可通过 `MCUI_ALLOW_PRIVATE_INTEGRATIONS=1` 或 `MCUI_INTEGRATION_ALLOW_CIDRS` 显式放行）；修改连接目标或降低 TLS 安全等级时禁止复用已保存的掩码密钥；Telegram Bot Token 强制格式校验并对所有错误与日志中的 `/bot<TOKEN>/` 执行脱敏。
 - 登录按可信客户端来源 IP 与 `(IP + 用户名)` 分别限制每分钟最多 10 次失败尝试（登录成功立即清零对应计数，反代场景下需确保直连代理位于 `-trusted-proxies` / `MCUI_TRUSTED_PROXIES` 内并由代理传入真实客户端 IP）；不存在的用户名同样执行 bcrypt 比对。
 - REST 内核安装只接受官方版本选择（严格校验语义版本号格式，拒绝路径穿越字符），并拒绝外部覆盖 `archiveUrl` 或 `sha256`；`sing-box` 自定义仓库默认仅限 `hurried9326/singbox_v2ray_api` 与 `SagerNet/sing-box`，第三方仓库须在 `MCUI_ALLOWED_CUSTOM_REPOS` 白名单中显式启用并绑定 `customSha256`。所有内核安装均强制 HTTPS 与 SHA-256 校验，Xray `extractZip` 仅解压白名单普通文件并校验条目数与累计解压大小上限，Agent RPC 端点均受 `MaxBytesReader` 与端口跳跃区间合并上限保护，Agent 探测接口默认阻止内网/元数据目标并限制并发。

@@ -4,11 +4,11 @@ import {
   Button,
   Card,
   DatePicker,
+  Dropdown,
   Form,
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Popover,
   Progress,
   Select,
@@ -27,6 +27,7 @@ import {
   EditOutlined,
   HistoryOutlined,
   KeyOutlined,
+  MoreOutlined,
   PlusOutlined,
   QrcodeOutlined,
   RetweetOutlined,
@@ -34,6 +35,7 @@ import {
   SwapOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import dayjs from 'dayjs';
 import {
@@ -92,8 +94,23 @@ function showClientSyncResult(result: ConfigSyncResult, savedMessage: string, pe
 export default function ClientsPage() {
   const { tx } = useI18n();
   const qc = useQueryClient();
-  const [keyword, setKeyword] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const keyword = searchParams.get('q') ?? '';
+  const statusParam = searchParams.get('status');
+  const statusFilter: 'all' | 'enabled' | 'disabled' =
+    statusParam === 'enabled' || statusParam === 'disabled' ? statusParam : 'all';
+  const updateClientFilters = (patch: { q?: string; status?: 'all' | 'enabled' | 'disabled' }) => {
+    const next = new URLSearchParams(searchParams);
+    if (patch.q !== undefined) {
+      if (patch.q) next.set('q', patch.q);
+      else next.delete('q');
+    }
+    if (patch.status !== undefined) {
+      if (patch.status !== 'all') next.set('status', patch.status);
+      else next.delete('status');
+    }
+    setSearchParams(next, { replace: true });
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ClientItem | null>(null);
   const [subModal, setSubModal] = useState<SubscriptionBundle | null>(null);
@@ -358,12 +375,12 @@ export default function ClientsPage() {
             prefix={<SearchOutlined />}
             placeholder={tx('搜索 Email / SubID / 备注', 'Search Email / SubID / remark')}
             value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            style={{ width: 210 }}
+            onChange={(e) => updateClientFilters({ q: e.target.value })}
+            style={{ flex: '1 1 190px', minWidth: 180, maxWidth: 260 }}
           />
           <Select
             value={statusFilter}
-            onChange={setStatusFilter}
+            onChange={(val) => updateClientFilters({ status: val })}
             style={{ width: 124 }}
             options={[
               { label: tx('全部状态', 'All Status'), value: 'all' },
@@ -373,10 +390,7 @@ export default function ClientsPage() {
           />
           {(keyword.trim().length > 0 || statusFilter !== 'all') && (
             <Button
-              onClick={() => {
-                setKeyword('');
-                setStatusFilter('all');
-              }}
+              onClick={() => updateClientFilters({ q: '', status: 'all' })}
             >
               {tx('重置筛选', 'Reset Filters')}
             </Button>
@@ -534,7 +548,8 @@ export default function ClientsPage() {
             },
             {
               title: tx('操作', 'Actions'),
-              width: 220,
+              width: 136,
+              fixed: 'right',
               align: 'right',
               render: (_, r) => {
                 const subUrl = subscriptionURL(r.subId);
@@ -545,6 +560,7 @@ export default function ClientsPage() {
                         size="small"
                         type="text"
                         icon={<CopyOutlined />}
+                        aria-label={tx('复制聚合订阅链接', 'Copy subscription URL')}
                         onClick={async () => {
                           try {
                             await copyToClipboard(subUrl);
@@ -556,27 +572,90 @@ export default function ClientsPage() {
                       />
                     </Tooltip>
                     <Tooltip title={tx('二维码与单节点链接', 'QR code & per-node links')}>
-                      <Button size="small" type="text" icon={<QrcodeOutlined />} onClick={() => openSubModal(r)} />
+                      <Button
+                        size="small"
+                        type="text"
+                        icon={<QrcodeOutlined />}
+                        aria-label={tx('二维码与单节点链接', 'QR code & per-node links')}
+                        onClick={() => openSubModal(r)}
+                      />
                     </Tooltip>
-                    <Tooltip title={tx('订阅访问日志', 'Subscription access logs')}>
-                      <Button size="small" type="text" icon={<HistoryOutlined />} onClick={() => setSubLogsClient(r)} />
-                    </Tooltip>
-                    <Popconfirm title={tx('重置后旧订阅链接将立即失效，确认重置 SubID？', 'Previous subscription links will break immediately. Reset SubID?')} onConfirm={() => resetSubIdMutation.mutate(r.id)}>
-                      <Tooltip title={tx('重置 SubID', 'Reset SubID')}>
-                        <Button size="small" type="text" icon={<KeyOutlined />} />
-                      </Tooltip>
-                    </Popconfirm>
                     <Tooltip title={tx('编辑与分配节点', 'Edit & assign inbounds')}>
-                      <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openEdit(r)} />
+                      <Button
+                        size="small"
+                        type="text"
+                        icon={<EditOutlined />}
+                        aria-label={tx('编辑与分配节点', 'Edit & assign inbounds')}
+                        onClick={() => openEdit(r)}
+                      />
                     </Tooltip>
-                    <Popconfirm title={tx('确认清零该客户端已用流量？', 'Reset used traffic for this client?')} onConfirm={() => resetMutation.mutate(r.id)}>
-                      <Tooltip title={tx('重置流量', 'Reset traffic')}>
-                        <Button size="small" type="text" icon={<RetweetOutlined />} />
-                      </Tooltip>
-                    </Popconfirm>
-                    <Popconfirm title={tx('确认删除此客户端？', 'Delete this client?')} onConfirm={() => deleteMutation.mutate(r.id)}>
-                      <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
+                    <Dropdown
+                      trigger={['click']}
+                      menu={{
+                        items: [
+                          {
+                            key: 'logs',
+                            icon: <HistoryOutlined />,
+                            label: tx('订阅访问日志', 'Subscription access logs'),
+                            onClick: () => setSubLogsClient(r),
+                          },
+                          {
+                            key: 'reset-sub',
+                            icon: <KeyOutlined />,
+                            label: tx('重置 SubID', 'Reset SubID'),
+                            onClick: () => {
+                              Modal.confirm({
+                                title: tx(`重置客户端 ${r.email} 的 SubID？`, `Reset SubID for ${r.email}?`),
+                                content: tx('重置后旧订阅链接将立即失效。', 'Previous subscription links will stop working immediately.'),
+                                okText: tx('确认重置', 'Reset SubID'),
+                                cancelText: tx('取消', 'Cancel'),
+                                okButtonProps: { danger: true },
+                                onOk: () => resetSubIdMutation.mutate(r.id),
+                              });
+                            },
+                          },
+                          {
+                            key: 'reset-traffic',
+                            icon: <RetweetOutlined />,
+                            label: tx('重置流量', 'Reset traffic'),
+                            onClick: () => {
+                              Modal.confirm({
+                                title: tx(`清零客户端 ${r.email} 的已用流量？`, `Reset used traffic for ${r.email}?`),
+                                content: tx('清零后将重新统计当前周期流量并同步至关联节点。', 'Traffic counters will be zeroed and synced to bound nodes.'),
+                                okText: tx('确认清零', 'Reset'),
+                                cancelText: tx('取消', 'Cancel'),
+                                onOk: () => resetMutation.mutate(r.id),
+                              });
+                            },
+                          },
+                          { type: 'divider' },
+                          {
+                            key: 'delete',
+                            icon: <DeleteOutlined />,
+                            label: tx('删除客户端', 'Delete client'),
+                            danger: true,
+                            onClick: () => {
+                              Modal.confirm({
+                                title: tx(`确认删除客户端 ${r.email}？`, `Delete client ${r.email}?`),
+                                content: tx('删除后将从主控与所有关联节点移除该凭据。', 'This removes credentials from the master and all bound nodes.'),
+                                okText: tx('确认删除', 'Delete'),
+                                cancelText: tx('取消', 'Cancel'),
+                                okButtonProps: { danger: true },
+                                onOk: () => deleteMutation.mutate(r.id),
+                              });
+                            },
+                          },
+                        ],
+                      }}
+                    >
+                      <Button
+                        size="small"
+                        type="text"
+                        icon={<MoreOutlined />}
+                        title={tx('更多操作', 'More actions')}
+                        aria-label={tx('更多操作', 'More actions')}
+                      />
+                    </Dropdown>
                   </div>
                 );
               },

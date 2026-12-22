@@ -34,7 +34,7 @@ import {
   SyncOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ApiError,
   apiRequest,
@@ -96,10 +96,26 @@ export default function NodesPage() {
   const { tx } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { nodeId } = useParams<{ nodeId?: string }>();
 
-  const [keyword, setKeyword] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const keyword = searchParams.get('q') ?? '';
+  const statusParam = searchParams.get('status');
+  const statusFilter: StatusFilter =
+    statusParam === 'online' || statusParam === 'offline' ? statusParam : 'all';
+  const updateNodeFilters = (patch: { q?: string; status?: StatusFilter }) => {
+    const next = new URLSearchParams(searchParams);
+    if (patch.q !== undefined) {
+      if (patch.q) next.set('q', patch.q);
+      else next.delete('q');
+    }
+    if (patch.status !== undefined) {
+      if (patch.status !== 'all') next.set('status', patch.status);
+      else next.delete('status');
+    }
+    setSearchParams(next, { replace: true });
+  };
+  const [reconcilingId, setReconcilingId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createAdvancedOpen, setCreateAdvancedOpen] = useState<string[]>([]);
   const [editingNode, setEditingNode] = useState<NodeItem | null>(null);
@@ -446,12 +462,12 @@ export default function NodesPage() {
             prefix={<SearchOutlined />}
             placeholder={tx('搜索节点名 / IP / 备注', 'Search name / IP / remark')}
             value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            style={{ width: 210 }}
+            onChange={(e) => updateNodeFilters({ q: e.target.value })}
+            style={{ flex: '1 1 190px', minWidth: 180, maxWidth: 260 }}
           />
           <Segmented
             value={statusFilter}
-            onChange={(v) => setStatusFilter(v as StatusFilter)}
+            onChange={(v) => updateNodeFilters({ status: v as StatusFilter })}
             options={[
               { label: tx(`全部 (${nodes.length})`, `All (${nodes.length})`), value: 'all' },
               { label: tx(`在线 (${onlineCount})`, `Online (${onlineCount})`), value: 'online' },
@@ -486,12 +502,7 @@ export default function NodesPage() {
       ) : filteredNodes.length === 0 ? (
         <Card className="mcui-card">
           <Empty description={tx('没有符合当前筛选条件的节点', 'No nodes match the current filter')}>
-            <Button
-              onClick={() => {
-                setKeyword('');
-                setStatusFilter('all');
-              }}
-            >
+            <Button onClick={() => updateNodeFilters({ q: '', status: 'all' })}>
               {tx('重置筛选', 'Reset Filters')}
             </Button>
           </Empty>
@@ -542,15 +553,15 @@ export default function NodesPage() {
                           onConfirm={() => updateAgentMutation.mutate(n.id)}
                           disabled={n.agentUpdateState === 'updating' || updateAgentMutation.isPending}
                         >
-                          <Tooltip title={tx(`一键更新 Agent (${n.latestAgentVersion})`, `Update Agent (${n.latestAgentVersion})`)}>
-                            <Button
-                              size="small"
-                              type="text"
-                              icon={<CloudUploadOutlined />}
-                              loading={n.agentUpdateState === 'updating'}
-                              style={{ color: 'var(--mcui-accent)' }}
-                            />
-                          </Tooltip>
+                          <Button
+                            size="small"
+                            type="text"
+                            icon={<CloudUploadOutlined />}
+                            loading={n.agentUpdateState === 'updating'}
+                            title={tx(`一键更新 Agent (${n.latestAgentVersion})`, `Update Agent (${n.latestAgentVersion})`)}
+                            aria-label={tx(`一键更新 Agent (${n.latestAgentVersion})`, `Update Agent (${n.latestAgentVersion})`)}
+                            style={{ color: 'var(--mcui-accent)' }}
+                          />
                         </Popconfirm>
                       ) : (
                         <Tooltip title={tx('当前 Agent 版本不支持远程一键更新，点击查看手动更新命令', 'This Agent version does not support remote self-update; click to view manual update command')}>
@@ -988,12 +999,16 @@ export default function NodesPage() {
               </Button>
               <Button
                 size="small"
-                icon={<SyncOutlined />}
-                onClick={() =>
-                  apiRequest(`/api/nodes/${activeNode.id}/reconcile`, { method: 'POST' })
+                icon={<SyncOutlined spin={reconcilingId === activeNode.id} />}
+                loading={reconcilingId === activeNode.id}
+                onClick={() => {
+                  const targetId = activeNode.id;
+                  setReconcilingId(targetId);
+                  apiRequest(`/api/nodes/${targetId}/reconcile`, { method: 'POST' })
                     .then(() => message.success(tx('节点状态已同步', 'Node state reconciled')))
                     .catch((e: Error) => message.error(e.message))
-                }
+                    .finally(() => setReconcilingId((prev) => (prev === targetId ? null : prev)));
+                }}
               >
                 {tx('强制同步', 'Reconcile')}
               </Button>

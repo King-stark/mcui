@@ -208,6 +208,7 @@ export default function CertificatesPage() {
       title: tx('操作', 'Actions'),
       key: 'actions',
       width: 215,
+      fixed: 'right' as const,
       align: 'right' as const,
       render: (_: unknown, item: ManagedCertificate) => (
         <div className="mcui-table-actions" style={{ gap: 6 }}>

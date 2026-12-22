@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   Button,
   Card,
@@ -7,6 +7,7 @@ import {
   Grid,
   Layout,
   Menu,
+  Modal,
   Result,
   Skeleton,
   Spin,
@@ -165,6 +166,10 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);
+  const routingDirtyRef = useRef(false);
+  const handleRoutingDirtyChange = useCallback((dirty: boolean) => {
+    routingDirtyRef.current = dirty;
+  }, []);
   const allowPasswordAutofill = location.pathname === '/login' || location.pathname === '/settings';
 
   useEffect(() => {
@@ -337,9 +342,35 @@ export default function App() {
     [navRoutes],
   );
 
+  const guardNavigate = (target: string) => {
+    if (routingDirtyRef.current && activeNavKey === '/routing' && resolveNavKey(target) !== '/routing') {
+      Modal.confirm({
+        title: tx('存在未保存的路由修改', 'Unsaved routing changes'),
+        content: tx('离开当前页面将丢弃未保存的修改，是否继续？', 'Leaving this page will discard unsaved changes. Continue?'),
+        okText: tx('放弃修改并离开', 'Discard & Leave'),
+        cancelText: tx('继续编辑', 'Keep Editing'),
+        okButtonProps: { danger: true },
+        onOk: () => {
+          routingDirtyRef.current = false;
+          navigate(target);
+          setMobileMenuOpen(false);
+        },
+      });
+      return;
+    }
+    navigate(target);
+    setMobileMenuOpen(false);
+  };
+
   const renderNavBrand = (collapsed: boolean) => (
     <Link
       to="/overview"
+      onClick={(e) => {
+        if (!isModifiedClick(e)) {
+          e.preventDefault();
+          guardNavigate('/overview');
+        }
+      }}
       style={{
         height: 58,
         display: 'flex',
@@ -373,8 +404,7 @@ export default function App() {
       selectedKeys={activeNavKey ? [activeNavKey] : []}
       onClick={({ key, domEvent }) => {
         if (isModifiedClick(domEvent as MouseEvent)) return;
-        navigate(key);
-        setMobileMenuOpen(false);
+        guardNavigate(key);
       }}
       style={{ borderInlineEnd: 'none', background: 'transparent', paddingTop: 10 }}
       items={menuItems}
@@ -453,20 +483,37 @@ export default function App() {
           <Layout style={{ background: 'var(--mcui-bg)', minWidth: 0 }}>
             <Layout.Header className="mcui-header">
               <div className="mcui-header-left">
-                <Button
-                  type="text"
-                  style={{ flexShrink: 0 }}
-                  icon={
-                    isMobile ? (
-                      <MenuOutlined />
-                    ) : siderCollapsed ? (
-                      <MenuUnfoldOutlined />
-                    ) : (
-                      <MenuFoldOutlined />
-                    )
+                <Tooltip
+                  title={
+                    isMobile
+                      ? tx('打开导航菜单', 'Open navigation menu')
+                      : siderCollapsed
+                        ? tx('展开侧边栏', 'Expand sidebar')
+                        : tx('收起侧边栏', 'Collapse sidebar')
                   }
-                  onClick={() => (isMobile ? setMobileMenuOpen(true) : setSiderCollapsed((c) => !c))}
-                />
+                >
+                  <Button
+                    type="text"
+                    style={{ flexShrink: 0 }}
+                    aria-label={
+                      isMobile
+                        ? tx('打开导航菜单', 'Open navigation menu')
+                        : siderCollapsed
+                          ? tx('展开侧边栏', 'Expand sidebar')
+                          : tx('收起侧边栏', 'Collapse sidebar')
+                    }
+                    icon={
+                      isMobile ? (
+                        <MenuOutlined />
+                      ) : siderCollapsed ? (
+                        <MenuUnfoldOutlined />
+                      ) : (
+                        <MenuFoldOutlined />
+                      )
+                    }
+                    onClick={() => (isMobile ? setMobileMenuOpen(true) : setSiderCollapsed((c) => !c))}
+                  />
+                </Tooltip>
                 <div className="mcui-header-title-wrap">
                   <Typography.Text strong className="mcui-header-title" style={{ fontSize: 14.5 }}>
                     {activeRouteMeta?.label ?? tx('MCUI 控制面板', 'MCUI Panel')}
@@ -480,16 +527,30 @@ export default function App() {
               </div>
 
               <div className="mcui-header-right">
-                {!isMobile && (
-                  <Tooltip title={wsConnected ? tx('WebSocket 实时状态推送已连接', 'WebSocket live updates connected') : tx('实时通道重连中', 'Reconnecting live channel')}>
-                    <span className="mcui-status-pill">
+                <Tooltip title={wsConnected ? tx('WebSocket 实时状态推送已连接', 'WebSocket live updates connected') : tx('实时通道重连中', 'Reconnecting live channel')}>
+                  {isMobile ? (
+                    <span
+                      className="mcui-status-dot-btn"
+                      role="status"
+                      aria-label={wsConnected ? tx('实时同步已连接', 'Live sync connected') : tx('实时通道重连中', 'Reconnecting live channel')}
+                    >
+                      <span className={`mcui-dot mcui-dot-sm ${wsConnected ? 'mcui-dot-online' : 'mcui-dot-warn'}`} />
+                    </span>
+                  ) : (
+                    <span className="mcui-status-pill" role="status">
                       <span className={`mcui-dot ${wsConnected ? 'mcui-dot-online' : 'mcui-dot-warn'}`} />
                       {wsConnected ? tx('实时同步', 'Live') : tx('重连中', 'Syncing')}
                     </span>
-                  </Tooltip>
-                )}
+                  )}
+                </Tooltip>
                 <Tooltip title={tx('切换界面语言 (中文 / English)', 'Switch language (中文 / English)')}>
-                  <Button type="text" size="small" icon={<GlobalOutlined />} onClick={toggleLang}>
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<GlobalOutlined />}
+                    aria-label={tx('切换界面语言', 'Switch language')}
+                    onClick={toggleLang}
+                  >
                     {lang === 'en' ? 'EN' : '中'}
                   </Button>
                 </Tooltip>
@@ -497,6 +558,7 @@ export default function App() {
                   <Button
                     type="text"
                     icon={isDark ? <SunOutlined /> : <MoonOutlined />}
+                    aria-label={isDark ? tx('切换浅色模式', 'Light mode') : tx('切换深色模式', 'Dark mode')}
                     onClick={toggleDarkMode}
                   />
                 </Tooltip>
@@ -509,7 +571,12 @@ export default function App() {
                   {user.username}
                 </Typography.Text>
                 <Tooltip title={tx('退出登录', 'Sign out')}>
-                  <Button type="text" icon={<LogoutOutlined />} onClick={handleLogout} />
+                  <Button
+                    type="text"
+                    icon={<LogoutOutlined />}
+                    aria-label={tx('退出登录', 'Sign out')}
+                    onClick={handleLogout}
+                  />
                 </Tooltip>
               </div>
             </Layout.Header>
@@ -530,7 +597,10 @@ export default function App() {
                 <Route path="/nodes/batch-update" element={<AgentBatchPage />} />
                 <Route path="/nodes/:nodeId" element={<NodesPage />} />
                 <Route path="/inbounds" element={<InboundsPage />} />
-                <Route path="/routing" element={<RoutingPage />} />
+                <Route
+                  path="/routing"
+                  element={<RoutingPage onDirtyChange={handleRoutingDirtyChange} />}
+                />
                 <Route path="/singbox-routing" element={<LegacySingboxRouting />} />
                 <Route path="/clients" element={<ClientsPage />} />
                 <Route path="/certificates" element={<CertificatesPage />} />

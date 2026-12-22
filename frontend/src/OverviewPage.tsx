@@ -11,7 +11,7 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
   apiRequest,
@@ -549,9 +549,13 @@ export default function OverviewPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                     <span className={`mcui-dot ${r.online ? 'mcui-dot-online' : 'mcui-dot-offline'}`} />
                     <Tooltip title={r.name}>
-                      <span className="mcui-ellipsis" style={{ fontWeight: 600 }}>
+                      <Link
+                        to={`/nodes/${r.id}`}
+                        className="mcui-ellipsis mcui-row-link"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {r.name}
-                      </span>
+                      </Link>
                     </Tooltip>
                     {r.configDirty && <Tag color="warning" style={{ marginInlineEnd: 0 }}>{tx('待同步', 'Pending Sync')}</Tag>}
                     {r.agentUpdateState === 'updating' ? (
@@ -635,6 +639,7 @@ export default function OverviewPage() {
               title: tx('快捷操作', 'Actions'),
               key: 'actions',
               width: 112,
+              fixed: 'right',
               align: 'right',
               render: (_, r) => (
                 <div className="mcui-table-actions" onClick={(e) => e.stopPropagation()}>

@@ -850,7 +850,7 @@ export default function XrayRoutingPage({
       <div className="mcui-page-header">
         <div className="mcui-page-header-meta">
           <Typography.Title level={5} style={{ margin: '0 0 2px' }}>
-            {tx('Xray 路由与出站编排 (3x-ui 模板)', 'Xray Routing & Outbounds (3x-ui Template)')}
+            {tx('Xray 路由与出站编排', 'Xray Routing & Outbounds')}
           </Typography.Title>
           <Text type="secondary" style={{ fontSize: 13 }}>
             {tx(

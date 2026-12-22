@@ -516,6 +516,35 @@ body,
   color: var(--mcui-text-secondary);
 }
 
+.mcui-status-dot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--mcui-border);
+  background: var(--mcui-surface-subtle);
+  flex-shrink: 0;
+}
+
+.mcui-row-link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mcui-row-link:hover {
+  color: var(--mcui-accent);
+  text-decoration: underline;
+}
+
+.mcui-core-slot-card--idle {
+  background: var(--mcui-surface-subtle) !important;
+  border-style: dashed !important;
+  opacity: 0.92;
+}
+
 .mcui-dot {
   width: 13px;
   height: 13px;

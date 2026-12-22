@@ -51,7 +51,7 @@ export default function LoginView({ isDark, onToggleTheme, onSuccess }: LoginVie
       <div style={{ position: 'absolute', top: 20, right: 20 }}>
         <Space size={8}>
           <Tooltip title={tx('切换界面语言', 'Switch Language')}>
-            <Button shape="round" icon={<GlobalOutlined />} onClick={toggleLang}>
+            <Button shape="round" icon={<GlobalOutlined />} aria-label={tx('切换界面语言', 'Switch Language')} onClick={toggleLang}>
               {lang === 'en' ? 'EN' : '中'}
             </Button>
           </Tooltip>
@@ -59,6 +59,7 @@ export default function LoginView({ isDark, onToggleTheme, onSuccess }: LoginVie
             <Button
               shape="circle"
               icon={isDark ? <SunOutlined /> : <MoonOutlined />}
+              aria-label={isDark ? tx('切换浅色模式', 'Light mode') : tx('切换深色模式', 'Dark mode')}
               onClick={onToggleTheme}
             />
           </Tooltip>

@@ -825,7 +825,7 @@ export default function SingboxRoutingPage({
             loading={saveMutation.isPending}
             onClick={() => saveMutation.mutate()}
           >
-            {dirty ? tx('保存并下发 *', 'Save & Sync *') : tx('保存并下发', 'Save & Sync')}
+            {dirty ? tx('保存并下发 *', 'Save & Deploy *') : tx('保存并下发', 'Save & Deploy')}
           </Button>
         </div>
       </div>
@@ -860,7 +860,7 @@ export default function SingboxRoutingPage({
                   loading={saveMutation.isPending}
                   onClick={() => saveMutation.mutate()}
                 >
-                  {tx('立即保存并下发', 'Save & Sync Now')}
+                  {tx('立即保存并下发', 'Save & Deploy Now')}
                 </Button>
               </Space>
             </div>

@@ -61,7 +61,7 @@ function writeStoredRoutingSelection(nodeId: number, core: RoutingCoreType) {
   }
 }
 
-export default function RoutingPage() {
+export default function RoutingPage({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
   const { tx } = useI18n();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -69,6 +69,22 @@ export default function RoutingPage() {
   const [storedSelection, setStoredSelection] = useState<Partial<StoredRoutingSelection>>(() =>
     readStoredRoutingSelection(),
   );
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
 
   const { data: nodes = [], isLoading: nodesLoading } = useQuery({
     queryKey: ['nodes'],
