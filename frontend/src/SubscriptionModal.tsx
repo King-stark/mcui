@@ -145,7 +145,7 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
   const [format, setFormat] = useState<Format | 'auto'>('auto');
   const [search, setSearch] = useState('');
   const [omissions, setOmissions] = useState(false);
-  const [tab, setTab] = useState('preview');
+  const [tab, setTab] = useState('links');
   const profiles = useDefaultProfiles();
   const profile = profiles.data?.get(client.id);
   const profileLabel = profiles.isPending ? tx('正在加载默认方案…', 'Loading default profile…')
@@ -225,6 +225,15 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
           action={<Button size="small" onClick={() => refetch()}>{tx('重试', 'Retry')}</Button>} />
       ) : !rows.length && (preview.status !== 'active' || !links.length) ? <Alert showIcon type="info" title={notices[preview.status]} /> : (
         <Tabs activeKey={!rows.length ? 'links' : links.length ? tab : 'preview'} onChange={setTab} items={[
+          { key: 'links', label: tx(`单节点分享 (${links.length})`, `Node links (${links.length})`), disabled: !links.length, children: (
+            <div className="sub-rows">
+              {links.some(item => item.yamabikoConfig) && (
+                <Alert type="info" showIcon title={tx('首次使用请下载 Yamabiko TOML。tsubasa:// 不含隧道地址和 FEC 设置。',
+                  'Download Yamabiko TOML for first use. tsubasa:// omits tunnel addresses and FEC settings.')} />
+              )}
+              <PagedRows rows={links} render={(item, i) => <NodeLink key={`${item.inboundId}-${i}`} item={item} />} />
+            </div>
+          ) },
           { key: 'preview', label: tx('格式对比', 'Formats'), disabled: !rows.length, children: (
             <div className="sub-rows">
               {showLists && (
@@ -251,15 +260,6 @@ export default function SubscriptionModal({ client, subscriptionURL, onClose }: 
                 render={(row, index) => <PreviewRow key={index} row={row} labels={labels} formats={formats} />} />
               <div className="sub-meta">{tx('按 Host 地址展开统计。勾选表示已生成该格式，不代表连接测试通过。筛选仅影响预览。',
                 'Counts include expanded Host addresses. A check means generated, not tested for connectivity. Filters only affect this view.')}</div>
-            </div>
-          ) },
-          { key: 'links', label: tx(`单节点分享 (${links.length})`, `Node links (${links.length})`), disabled: !links.length, children: (
-            <div className="sub-rows">
-              {links.some(item => item.yamabikoConfig) && (
-                <Alert type="info" showIcon title={tx('首次使用请下载 Yamabiko TOML。tsubasa:// 不含隧道地址和 FEC 设置。',
-                  'Download Yamabiko TOML for first use. tsubasa:// omits tunnel addresses and FEC settings.')} />
-              )}
-              <PagedRows rows={links} render={(item, i) => <NodeLink key={`${item.inboundId}-${i}`} item={item} />} />
             </div>
           ) },
         ]} />
