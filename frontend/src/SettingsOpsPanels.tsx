@@ -64,6 +64,7 @@ export function SecuritySettingsPanel({ user, onUserRefresh }: { user: User; onU
     queryKey: ['security-settings'],
     queryFn: () => apiRequest<SecuritySettings>('/api/settings/security'),
   });
+  const undetected = tx('未检测到，暂不追加', 'not detected, skipped');
 
   useEffect(() => {
     if (securitySettings) {
@@ -297,6 +298,24 @@ export function SecuritySettingsPanel({ user, onUserRefresh }: { user: User; onU
               <Switch />
             </Form.Item>
           </div>
+          {securitySettings?.dockerProxyMode && (
+            <Form.Item
+              name="dockerProxyMode"
+              label={tx('将 Docker 网络加入受信任代理', 'Add Docker Network to Trusted Proxies')}
+              extra={tx(
+                '保留 MCUI_TRUSTED_PROXIES 中的已有配置。加入网段后，主控会信任网段内所有主机发送的转发头，请仅在隔离的可信网络中使用。',
+                'Existing MCUI_TRUSTED_PROXIES entries are preserved. Adding the subnet trusts forwarded headers from every host on it. Use this option only on an isolated, trusted network.',
+              )}
+            >
+              <Select
+                options={[
+                  { value: 'none', label: tx('否', 'No') },
+                  { value: 'gateway', label: `${tx('加入网关', 'Add gateway')} (${securitySettings.dockerGateway || undetected})` },
+                  { value: 'subnet', label: `${tx('加入网段', 'Add subnet')} (${securitySettings.dockerSubnet || undetected})` },
+                ]}
+              />
+            </Form.Item>
+          )}
           <Button type="primary" htmlType="submit" loading={saveSecurityMutation.isPending}>
             {tx('保存安全设置', 'Save Security Settings')}
           </Button>

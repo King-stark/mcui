@@ -448,7 +448,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 公网部署应由 Master 直接提供可信 TLS，或由同机 HTTPS 反向代理转发到仅绑定本机或可信内网的后端。安装脚本根据 HTTPS 请求生成 `https://` 下载地址，Agent 随后使用 HTTPS/WSS 连接；不要将明文 HTTP 后端端口直接发布到公网。
 
 > [!TIP]
-> **Docker + 反向代理 / Cloudflare Tunnel（`cloudflared`）排查**：若安装 Agent 后持续报错 `WARN enrollment pending err="enroll rejected: endpoint not found"`，通常是 Docker 桥接网关或反代容器 IP 未加入 `MCUI_TRUSTED_PROXIES`，导致 Master 忽略 `X-Forwarded-Proto: https` 而在 `/install-agent.sh` 中生成了 `http://` 地址；前置网关的 HTTP→HTTPS 301 重定向会将 `POST /api/agent/enroll` 转为 `GET`，从而命中 SPA fallback 返回 `404 endpoint not found`。解决方法：在 Master 中将 Docker 网关或反代容器 IP/CIDR（如 `172.16.0.0/12` 或精确的网关 IP）加入 `MCUI_TRUSTED_PROXIES` 并重启容器（可通过 `curl -fsSL https://面板域名/install-agent.sh | grep DEFAULT_MASTER_URL` 确认已变为 `https://`），已安装的 Agent 将 `/etc/mcui-agent/agent.json` 中的 `masterUrl` 改为 `https://` 后重启 `mcui-agent` 即可。
+> **Docker 反代与 Cloudflare Tunnel 排查**　如果 Agent 报 `enroll rejected: endpoint not found`，用 `curl -fsSL https://面板域名/install-agent.sh | grep DEFAULT_MASTER_URL` 确认地址为 `https://`。若主控未信任直连代理，将忽略 `X-Forwarded-Proto: https`，生成的 HTTP 地址经过 301 重定向时，注册请求可能由 `POST` 变成 `GET`。在安全设置中确认网关，或将代理 IP 加入 `MCUI_TRUSTED_PROXIES` 并重建主控容器。已安装的 Agent 需同步更新 `/etc/mcui-agent/agent.json` 的 `masterUrl` 并重启 `mcui-agent`。
 
 - **最小化环境（如 Alpine Linux）**：无 `curl` 时可改用 BusyBox `wget`；脚本会自动检测缺失的 `/etc/ssl/certs/ca-certificates.crt` 并尝试通过 `apk add --no-cache ca-certificates` 安装根证书：
   ```sh
@@ -500,7 +500,11 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 | `-version` | `false` | 打印 Master 构建版本并退出 |
 | `-tls-cert` | 空 | 可选 TLS 证书 PEM 文件路径 |
 | `-tls-key` | 空 | 可选 TLS 私钥 PEM 文件路径 |
-| `-trusted-proxies` | `127.0.0.1/32,::1/128`（可用 `MCUI_TRUSTED_PROXIES` 覆盖） | 信任读取 `X-Forwarded-For`、`X-Real-IP` 与 `X-Forwarded-Proto` 的反代 IP/CIDR；Docker 部署且前置反代或 `cloudflared` 经桥接网络转发时，需手动追加 Docker 网关或反代容器的 IP/CIDR（例如 `172.16.0.0/12` 或精确的 `/32`） |
+| `-trusted-proxies` | `127.0.0.1/32,::1/128`（可用 `MCUI_TRUSTED_PROXIES` 覆盖） | 允许读取 `X-Forwarded-For`、`X-Real-IP` 与 `X-Forwarded-Proto` 的反代 IP/CIDR，显式启动参数优先于环境变量。Docker 自动识别的地址会追加到此列表。 |
+
+镜像设置 `DOCKER_CONTAINER=true`。主控启动时读取 Linux 默认 IPv4 路由，确认出口为 `veth`，并从该接口获取包含网关的实际网段。仅在此环境下，`/settings?tab=security` 和 `/api/settings/security` 提供 `dockerProxyMode`。可选 `none`（否）、`gateway`（加入网关，默认）或 `subnet`（加入网段）。只保存模式，保存后立即生效。容器重启后重新识别地址，识别失败时不追加任何地址。
+
+信任整个网段会允许其中任意主机提供转发头。对于共享网络、其他接口或 IPv6 反代，建议用 `MCUI_TRUSTED_PROXIES` 指定代理 IP。如果端口映射将非代理流量也转成网关来源，请关闭自动追加并限制主控端口的访问来源。
 
 收到 `SIGINT` 或 `SIGTERM` 后，Master 同时关闭面板和独立订阅监听，最多共等待 5 秒让正在处理的 HTTP 请求完成。已升级的 WebSocket 连接不在 HTTP 等待范围内。
 
@@ -567,7 +571,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 - **静态资源压缩与首屏加载优化**：`spaHandler` 对嵌入的静态文本资源（`assets/*.js`、`assets/*.css`、`assets/*.svg`、`favicon.svg`，≥512 字节且无 `Range` 请求头时）在首次访问时以 `gzip.BestCompression` 压缩并缓存于进程内存（携带 `Vary: Accept-Encoding` 与内容哈希 `ETag`），按 `Accept-Encoding`（含 `q=0` 拒绝语义）返回；`index.html` 维持按请求注入 CSP Nonce 且不做 gzip 压缩。前端通过 `manualChunks` 仅拆分无循环依赖的基础库（`react-vendor`、`query-vendor`、`dayjs-vendor`、`qrcode-vendor`），保留 Ant Design 重组件（如 `Table`）与图标的按需拆分；`LoginView`、Xray/sing-box 路由编辑器及设置页二级面板均改为按需懒加载，入口启动时与 `/api/auth/me` 并行预取当前路由 chunk（侧边栏悬停/聚焦时预取对应页面），React Query 设置 `staleTime: 2500ms`，并在 WebSocket 已连接时将 `['nodes']` 后台轮询周期放宽至 30 秒。
 - **前端导航与交互约定**：系统设置和订阅中心（`/subscriptions`）的当前页签通过 `?tab=` 同步至 URL，节点与客户端列表筛选条件（`q` / `status`）同步至 URL 便于刷新保留与分享；宽表（概览节点矩阵、入站、客户端、证书）操作列右侧固定；客户端列表仅外露高频操作（复制订阅、二维码/链接、编辑），低频与破坏性操作（访问日志、重置 SubID、重置流量、删除）收进「更多」下拉菜单并使用确认弹窗；移动端顶栏保留精简 WebSocket 在线状态点，图标按钮补充 `aria-label`，CSS 尊重 `prefers-reduced-motion`。
 - 对外集成（LDAP、SMTP、Webhook、S3、WebDAV、Telegram）默认启用 SSRF 防护，在拨号阶段拦截回环、Link-Local（含云元数据地址）与未授权私网地址并禁用 HTTP 自动重定向（内网集成场景可通过 `MCUI_ALLOW_PRIVATE_INTEGRATIONS=1` 或 `MCUI_INTEGRATION_ALLOW_CIDRS` 显式放行）；修改连接目标或降低 TLS 安全等级时禁止复用已保存的掩码密钥；Telegram Bot Token 强制格式校验并对所有错误与日志中的 `/bot<TOKEN>/` 执行脱敏。
-- 登录按可信客户端来源 IP 与 `(IP + 用户名)` 分别限制每分钟最多 10 次失败尝试（登录成功立即清零对应计数，反代场景下需确保直连代理位于 `-trusted-proxies` / `MCUI_TRUSTED_PROXIES` 内并由代理传入真实客户端 IP）；不存在的用户名同样执行 bcrypt 比对。
+- 登录按可信客户端来源 IP 与 `(IP + 用户名)` 分别限制每分钟最多 10 次失败尝试（登录成功立即清零对应计数，反代场景下需确保主控信任直连代理并由代理传入真实客户端 IP）。不存在的用户名同样执行 bcrypt 比对。
 - REST 内核安装只接受官方版本选择（严格校验语义版本号格式，拒绝路径穿越字符），并拒绝外部覆盖 `archiveUrl` 或 `sha256`；`sing-box` 自定义仓库默认仅限 `hurried9326/singbox_v2ray_api` 与 `SagerNet/sing-box`，第三方仓库须在 `MCUI_ALLOWED_CUSTOM_REPOS` 白名单中显式启用并绑定 `customSha256`。所有内核安装均强制 HTTPS 与 SHA-256 校验，Xray `extractZip` 仅解压白名单普通文件并校验条目数与累计解压大小上限，Agent RPC 端点均受 `MaxBytesReader` 与端口跳跃区间合并上限保护，Agent 探测接口默认阻止内网/元数据目标并限制并发。
 - **内核版本目录**：Master 请求所选安装源的 GitHub Releases 第一页，只展示符合条件的稳定版本；sing-box 还要求版本 `>= v1.12.0`。列表响应上限为 32 MiB，成功结果在内存中缓存 15 分钟；普通查询在缓存过期且上游获取失败时使用上次成功的列表，手动刷新直接报告失败。重启 Master 后缓存清空。
 
