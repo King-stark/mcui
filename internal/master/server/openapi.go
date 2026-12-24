@@ -394,6 +394,10 @@ func buildOpenAPISpec() map[string]any {
 			"/api/overview": map[string]any{
 				"get": makeOp(opOpts{summary: "Cluster overview KPIs (nodes, cores, inbounds, clients, traffic)", tag: "Monitoring", scope: "monitor"}),
 			},
+			"/api/settings/public-status": map[string]any{
+				"get": makeOp(opOpts{summary: "Get public status page settings and publication list", tag: "Settings", scope: "admin"}),
+				"put": makeOp(opOpts{summary: "Set /status publication, title, layout, theme, CPU/memory/disk flags and ordered node aliases", tag: "Settings", scope: "admin", hasBody: true}),
+			},
 			"/api/overview/tasks": map[string]any{
 				"get": makeOp(opOpts{summary: "Current node, core, client quota/expiry and certificate action items", tag: "Monitoring", scope: "readonly"}),
 			},

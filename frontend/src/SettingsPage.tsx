@@ -27,6 +27,7 @@ const APITokensAndDocsPanel = lazy(() =>
 const LDAPSyncPanel = lazy(() =>
   import('./SettingsEcosystemPanels').then((m) => ({ default: m.LDAPSyncPanel })),
 );
+const StatusSettingsPanel = lazy(() => import('./StatusSettingsPanel'));
 const SecuritySettingsPanel = lazy(() =>
   import('./SettingsOpsPanels').then((m) => ({ default: m.SecuritySettingsPanel })),
 );
@@ -71,7 +72,7 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
   ];
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const validTabs = new Set(['general', 'security', 'notifications', 'backup', 'api', 'ldap', 'audit']);
+  const validTabs = new Set(['general', 'security', 'notifications', 'status', 'backup', 'api', 'ldap', 'audit']);
   const requestedTab = searchParams.get('tab') || 'general';
   const activeTab = validTabs.has(requestedTab) ? requestedTab : 'general';
   const [loading, setLoading] = useState(false);
@@ -516,6 +517,11 @@ export default function SettingsPage({ user, themeConfig, onChangeTheme, onPassw
                 <NotificationSettingsPanel />
               </Suspense>
             ),
+          },
+          {
+            key: 'status',
+            label: <Space size={6}><GlobalOutlined />{tx('公开状态页', 'Public status')}</Space>,
+            children: <Suspense fallback={<SettingsPanelFallback />}><StatusSettingsPanel /></Suspense>,
           },
           {
             key: 'backup',

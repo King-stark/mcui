@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="{{if .English}}en{{else}}zh-CN{{end}}" class="{{.Theme}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>{{.Title}}</title>
+<style>
+:root {color-scheme:light dark;--muted:light-dark(#586476,#adbbcf);--line:light-dark(#dce4ec,#394451);--ok:light-dark(#057354,#60deb4);--down:light-dark(#ad3037,#ffa1a5)}
+.light {color-scheme:light}.dark {color-scheme:dark}
+body {background:light-dark(#f4f7fb,#121820);color:light-dark(#192538,#e5ecf6);font:16px/1.5 system-ui,sans-serif;margin:0}
+main {max-width:980px;padding:clamp(18px,5vw,64px);margin:auto;overflow-wrap:anywhere}
+header,article,section,aside {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,section,article {justify-content:space-between}
+h1,h2 {margin:0;font-size:clamp(1.5rem,4vw,2.4rem)}h2 {font-size:1.05rem}a {color:inherit}
+p,aside {color:var(--muted);font-size:.9rem}p {margin:8px 0 28px}
+.cards,.list {display:grid;gap:12px}.cards {grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr))}
+article {background:light-dark(white,#1b2430);padding:18px;border:1px solid var(--line);border-radius:14px}
+section {flex:1;min-width:min(100%,200px)}.cards section {flex-basis:100%}
+b {font-size:.9rem;color:var(--down)}b.up {color:var(--ok)}aside {font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body><main>
+<header><h1>{{.Title}}</h1><a href="{{if .English}}?lang=zh{{else}}?lang=en{{end}}">{{if .English}}中文{{else}}English{{end}}</a></header>
+<p>{{if .English}}Connection status · Refreshes every minute{{else}}节点连接状态 · 每分钟自动刷新{{end}}</p>
+<div class="{{.Layout}}">
+{{range .Rows}}
+<article>
+<section><h2>{{.Alias}}</h2>{{if .Online}}<b class="up">● {{if $.English}}Online{{else}}在线{{end}}</b>{{else}}<b>● {{if $.English}}Offline{{else}}离线{{end}}</b>{{end}}</section>
+{{if or .CPU .Memory .Disk}}<aside>
+{{with .CPU}}<span>CPU {{pct .}}</span>{{end}}
+{{with .Memory}}<span>{{if $.English}}Memory{{else}}内存{{end}} {{pct .}}</span>{{end}}
+{{with .Disk}}<span>{{if $.English}}Disk{{else}}磁盘{{end}} {{pct .}}</span>{{end}}
+</aside>{{end}}
+</article>
+{{else}}<p>{{if .English}}No servers to display{{else}}暂无可展示节点{{end}}</p>{{end}}
+</div></main></body></html>

@@ -286,6 +286,9 @@ func (s *NodeService) DeleteNode(nodeID uint) error {
 			}
 		}
 
+		if err := detachStatusNode(tx, nodeID); err != nil {
+			return err
+		}
 		return tx.Delete(&model.Node{}, nodeID).Error
 	})
 }

@@ -604,6 +604,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/tokens", s.requireAdmin(s.handleCreateAPIToken))
 	mux.HandleFunc("PATCH /api/tokens/{id}", s.requireAdmin(s.handleToggleAPIToken))
 	mux.HandleFunc("DELETE /api/tokens/{id}", s.requireAdmin(s.handleDeleteAPIToken))
+	mux.HandleFunc("GET /api/settings/public-status", s.requireAdmin(s.handleGetStatusSettings))
+	mux.HandleFunc("PUT /api/settings/public-status", s.requireAdmin(s.handleSetStatusSettings))
 	mux.HandleFunc("GET /api/settings/ldap", s.requireAdmin(s.handleGetLDAPSettings))
 	mux.HandleFunc("PUT /api/settings/ldap", s.requireAdmin(s.handleUpdateLDAPSettings))
 	mux.HandleFunc("POST /api/settings/ldap/test", s.requireAdmin(s.handleTestLDAP))
@@ -718,6 +720,12 @@ func (s *Server) Handler() http.Handler {
 				return
 			}
 			s.serveSubscription(w, r, subID)
+			return
+		}
+
+		// The standalone page is not served under the private panel base path.
+		if (r.URL.Path == "/status" || r.URL.Path == "/status/") && s.statusPathAvailable() {
+			s.servePublicStatus(w, r)
 			return
 		}
 
