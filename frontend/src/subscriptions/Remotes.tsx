@@ -11,7 +11,9 @@ const queryKey = ['subscription-remotes'];
 const pageSize = 12;
 type Action = { kind: 'save'; remote?: Remote } | { kind: 'refresh' | 'delete'; remote: Remote };
 
-function RemoteModal({ action, refs, onClose }: { action: Action; refs: string[]; onClose: () => void }) {
+export function RemoteModal({ action, refs, onClose, onCreate }: {
+  action: Action; refs: string[]; onClose: () => void; onCreate?: (id: number) => void;
+}) {
   const { tx } = useI18n();
   const cache = useQueryClient();
   const { kind, remote } = action;
@@ -22,15 +24,16 @@ function RemoteModal({ action, refs, onClose }: { action: Action; refs: string[]
     gcTime: 0,
     mutationFn: () => {
       const endpoint = remote ? `${path}/${remote.id}` : path;
-      if (kind === 'delete') return apiRequest(endpoint, { method: 'DELETE' });
-      if (kind === 'refresh') return apiRequest(`${endpoint}/refresh`, { method: 'POST' });
-      return apiRequest(endpoint, {
+      if (kind === 'delete') return apiRequest<undefined>(endpoint, { method: 'DELETE' });
+      if (kind === 'refresh') return apiRequest<Remote>(`${endpoint}/refresh`, { method: 'POST' });
+      return apiRequest<Remote>(endpoint, {
         method: remote ? 'PUT' : 'POST', body: JSON.stringify({ name: name.trim(), url: url.trim() }),
       });
     },
-    onSuccess: async () => {
+    onSuccess: async saved => {
       await cache.invalidateQueries({ queryKey });
       message.success(kind === 'delete' ? tx('已删除', 'Deleted') : kind === 'refresh' ? tx('已刷新', 'Refreshed') : tx('已保存', 'Saved'));
+      if (kind === 'save' && !remote && saved?.id) onCreate?.(saved.id);
       onClose();
     },
   });
@@ -75,9 +78,11 @@ export default function Remotes() {
     queryFn: ({ signal }) => apiRequest<Profile[]>('/api/subscriptions/profiles', { signal }) });
   const failed = [remotes, profiles].filter(q => q.isError);
   const pending = remotes.isPending || profiles.isPending;
-  const items = remotes.data ?? [];
-  const current = Math.min(page, Math.ceil(items.length / pageSize) || 1);
   const references = (id: number) => (profiles.data ?? []).filter(p => p.remoteIds?.includes(id)).map(p => p.name);
+  const [search, setSearch] = useState('');
+  const keyword = search.trim().toLowerCase();
+  const items = (remotes.data ?? []).filter(r => !keyword || `${r.name} #${r.id} ${references(r.id).join(' ')}`.toLowerCase().includes(keyword));
+  const current = Math.min(page, Math.ceil(items.length / pageSize) || 1);
   return (
     <div className="sc-catalog">
       <div className="mcui-page-header">
@@ -85,14 +90,18 @@ export default function Remotes() {
           {tx('仅导入支持的节点：URI / Base64 → 原始链接，Clash proxies → Clash。',
             'Only supported nodes are imported: URI / Base64 → raw links, Clash proxies → Clash.')}
         </div>
-        <Button type="primary" icon={<PlusOutlined />} disabled={pending || !!failed.length} onClick={() => setAction({ kind: 'save' })}>
-          {tx('新建远程订阅', 'New remote subscription')}
-        </Button>
+        <div className="mcui-filter-bar">
+          <Input allowClear value={search} placeholder={tx('搜索名称、ID 或引用方案', 'Search by name, ID or profile')}
+            onChange={e => { setSearch(e.target.value); setPage(1); }} />
+          <Button type="primary" icon={<PlusOutlined />} disabled={pending || !!failed.length} onClick={() => setAction({ kind: 'save' })}>
+            {tx('新建远程订阅', 'New remote subscription')}
+          </Button>
+        </div>
       </div>
       {failed.length ? <Alert type="error" showIcon title={tx('无法加载订阅数据', 'Could not load subscriptions')}
         description={failed[0].error?.message} action={<Button onClick={() => failed.forEach(q => q.refetch())}>{tx('重试', 'Retry')}</Button>} />
         : pending ? <Skeleton active /> : !items.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={tx('暂无远程订阅', 'No remote subscriptions yet')} /> : <div>
+          description={keyword ? tx('没有匹配项', 'No matches') : tx('暂无远程订阅', 'No remote subscriptions yet')} /> : <div>
           {items.slice((current - 1) * pageSize, current * pageSize).map(remote => {
             const refs = references(remote.id);
             const hint = refs.length ? tx('请先在以下方案中移除此订阅：', 'Unlink this subscription first: ') + refs.join(' · ') : undefined;

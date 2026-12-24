@@ -109,16 +109,18 @@ export function profileDraft(profile?: Profile): ProfileDraft {
   };
 }
 
-export function useSubscriptionMutation(resource: Resource, onSuccess: () => void) {
+type CatalogResult<R extends Resource> = { groups: Group; profiles: Profile }[R] | undefined;
+
+export function useSubscriptionMutation<R extends Resource>(resource: R, onSuccess: (saved: CatalogResult<R>) => void) {
   const cache = useQueryClient();
   return useMutation({
     mutationFn: ({ id, draft }: { id?: number; draft: GroupDraft | ProfileDraft } | { id: number; draft?: never }) =>
-      apiRequest(`/api/subscriptions/${resource}${id ? `/${id}` : ''}`, {
+      apiRequest<CatalogResult<R>>(`/api/subscriptions/${resource}${id ? `/${id}` : ''}`, {
         method: !draft ? 'DELETE' : id ? 'PUT' : 'POST', body: draft && JSON.stringify(draft),
       }),
-    onSuccess: async () => {
+    onSuccess: async saved => {
       await cache.invalidateQueries({ queryKey: [`subscription-${resource}`] });
-      onSuccess();
+      onSuccess(saved);
     },
   });
 }

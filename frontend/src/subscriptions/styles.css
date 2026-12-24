@@ -157,9 +157,54 @@ button.sc-choice:focus-visible {
   padding-top: 10px;
 }
 
+.sc-profile {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+}
+
+.sc-draft-info {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  background: var(--mcui-surface-subtle);
+  border-radius: 8px;
+  color: var(--mcui-text-secondary);
+  font-size: 13px;
+}
+
+.sc-profile-tabs > .ant-tabs-nav {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--mcui-surface);
+}
+
+.sc-profile-tabs .ant-input-number {
+  width: 100%;
+}
+
+.sc-choice:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.sc-routing-link .ant-btn {
+  padding-inline: 0;
+}
+
+.sub-modal summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
 @media (max-width: 1100px) {
   .sc-entry {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sc-profile {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   }
 
   .sc-row-actions {

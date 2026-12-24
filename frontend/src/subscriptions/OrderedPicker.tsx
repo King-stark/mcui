@@ -12,12 +12,13 @@ interface Choice {
 
 interface Props {
   choices: Choice[];
+  limit?: number;
   value: number[];
   onChange: (ids: number[]) => void;
   placeholder: string;
 }
 
-export default function OrderedPicker({ choices, value, onChange, placeholder }: Props) {
+export default function OrderedPicker({ choices, value, onChange, placeholder, limit }: Props) {
   const { tx } = useI18n();
   const [search, setSearch] = useState('');
   const [nodeId, setNodeId] = useState<number>();
@@ -35,6 +36,7 @@ export default function OrderedPicker({ choices, value, onChange, placeholder }:
     next.splice(index + offset, 0, ...next.splice(index, 1));
     onChange(next);
   }
+  const slots = limit === undefined ? available.length : Math.max(0, limit - value.length);
   const allNodes = tx('全部节点', 'All nodes');
   return (
     <div className="sub-rows">
@@ -49,15 +51,15 @@ export default function OrderedPicker({ choices, value, onChange, placeholder }:
         <div>
           <div className="sc-picker-head">
             <strong>{tx('可选', 'Available')} · {available.length}</strong>
-            <Button size="small" type="link" disabled={!available.length}
-              onClick={() => onChange([...value, ...available.map(item => item.id)])}>
-              {tx('添加全部匹配项', 'Add all matches')}
+            <Button size="small" type="link" disabled={!available.length || !slots}
+              onClick={() => onChange([...value, ...available.slice(0, slots).map(item => item.id)])}>
+              {!slots && limit ? tx('已达上限', 'Limit reached') : slots < available.length ? tx(`添加前 ${slots} 项`, `Add first ${slots}`) : tx('添加全部匹配项', 'Add all matches')}
             </Button>
           </div>
           <div className="sc-choices">
             {!available.length && <div className="sub-meta">{tx('没有更多匹配项', 'No more matches')}</div>}
             {available.map(item => (
-              <button key={item.id} type="button" className="sc-choice" onClick={() => onChange([...value, item.id])}>
+              <button key={item.id} type="button" className="sc-choice" disabled={!slots} onClick={() => onChange([...value, item.id])}>
                 <span>{item.name}<span className="sub-meta">#{item.id} · {item.detail}</span></span>
                 <PlusOutlined />
               </button>

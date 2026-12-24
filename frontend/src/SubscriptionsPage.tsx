@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Empty, Input, Modal, Pagination, Skeleton, Tabs, Tag, Tooltip, message } from 'antd';
+import { Alert, Button, Card, Empty, Input, Modal, Pagination, Select, Skeleton, Tabs, Tag, Tooltip, message } from 'antd';
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, QrcodeOutlined, SearchOutlined } from '@ant-design/icons';
 import { apiRequest, type ClientItem, type InboundItem } from './api';
 import { useI18n } from './i18n';
@@ -24,6 +24,8 @@ function CatalogTab({ resource }: { resource: Resource }) {
   const clientId = isProfile ? Number(params.get('clientId')) || 0 : 0;
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [status, setStatus] = useState('all');
+  const [openRouting, setOpenRouting] = useState(false);
   const [editing, setEditing] = useState<Group | Profile | 'new'>();
   const [deleting, setDeleting] = useState<Group | Profile>();
   const [share, setShare] = useState<Profile>();
@@ -64,11 +66,16 @@ function CatalogTab({ resource }: { resource: Resource }) {
       ...(item.remoteIds ?? []).map(id => tx('远程：', 'Remote: ') + (remoteNames.get(id) || `#${id}`)),
     ]
     : (item.inboundIds ?? []).map(id => inboundNames.get(id) || `#${id}`);
+  const presets = presetLabels(tx);
   const keyword = search.trim().toLowerCase();
   const items = (isProfile ? profiles : groups).filter(item => {
-    if (clientId && 'clientId' in item && item.clientId !== clientId) return false;
+    if ('clientId' in item) {
+      if (clientId && item.clientId !== clientId) return false;
+      if (status === 'enabled' && !item.enabled || status === 'disabled' && item.enabled || status === 'default' && !item.isDefault ||
+        status === 'clash' && !hasClashOptions(item.options)) return false;
+    }
     if (!keyword) return true;
-    const detail = 'clientId' in item ? [clientNames.get(item.clientId), templateNames.get(item.templateId)] : [item.region];
+    const detail = 'clientId' in item ? [clientNames.get(item.clientId), templateNames.get(item.templateId), presets[item.options.clashRouting?.preset ?? '']] : [item.region];
     return [item.name, `#${item.id}`, ...detail, ...members(item)].join(' ').toLowerCase().includes(keyword);
   });
   const pageSize = 12;
@@ -80,7 +87,14 @@ function CatalogTab({ resource }: { resource: Resource }) {
   const missingInbound = !isProfile && !catalog.inbounds.length;
   const prerequisite = missingClient ? { path: '/clients', label: tx('先添加客户端', 'Add a client first') }
     : missingInbound ? { path: '/inbounds', label: tx('先添加入站', 'Add an inbound first') } : undefined;
-  const close = () => setEditing(undefined);
+  const close = () => { setEditing(undefined); setOpenRouting(false); };
+  const changeClient = (id?: number) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set('clientId', String(id));
+    else next.delete('clientId');
+    setParams(next);
+    setPage(1);
+  };
   return (
     <div className="sc-catalog">
       <div className="mcui-page-header">
@@ -101,13 +115,22 @@ function CatalogTab({ resource }: { resource: Resource }) {
         <Alert type="error" showIcon title={tx('无法加载订阅数据', 'Could not load subscriptions')} description={failed[0].error?.message}
           action={<Button onClick={() => failed.forEach(q => q.refetch())}>{tx('重试', 'Retry')}</Button>} />
       ) : pending ? <Skeleton active /> : <>
-        {!!clientId && <div><Tag closable onClose={() => {
-          const next = new URLSearchParams(params);
-          next.delete('clientId');
-          setParams(next);
-          setPage(1);
-        }}>{tx('客户端：', 'Client: ')}{clientNames.get(clientId) || `#${clientId}`}</Tag></div>}
-        {!items.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={keyword ? tx('没有匹配项', 'No matches')
+        {isProfile && <div className="sub-actions">
+          <Select allowClear showSearch={{ optionFilterProp: 'label' }} placeholder={tx('全部客户端', 'All clients')}
+            aria-label={tx('按客户端筛选', 'Filter by client')} value={clientId || undefined} onChange={changeClient}
+            options={catalog.clients.map(c => ({ value: c.id, label: `${c.email} · #${c.id}` }))} />
+          <Select value={status} aria-label={tx('筛选订阅方案', 'Filter profiles')} onChange={value => { setStatus(value); setPage(1); }}
+            options={[
+              { value: 'all', label: tx('全部方案', 'All profiles') }, { value: 'enabled', label: tx('已启用', 'Enabled') },
+              { value: 'disabled', label: tx('已停用', 'Disabled') }, { value: 'default', label: tx('客户端默认', 'Client default') },
+              { value: 'clash', label: tx('已配置分流或覆写', 'Clash routing or overrides') },
+            ]} />
+          <span className="sub-meta">{tx(`${items.length} / ${profiles.length} 个方案`, `${items.length} / ${profiles.length} profiles`)}</span>
+          {(keyword || status !== 'all' || !!clientId) && <Button type="link" onClick={() => { changeClient(); setStatus('all'); setSearch(''); }}>
+            {tx('重置筛选', 'Reset filters')}
+          </Button>}
+        </div>}
+        {!items.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={keyword || (isProfile && status !== 'all') ? tx('没有匹配项', 'No matches')
           : isProfile ? tx('暂无订阅', 'No profiles yet') : tx('暂无分组', 'No groups yet')} /> : <div>
           {items.slice((current - 1) * pageSize, current * pageSize).map(item => {
             const profile = 'clientId' in item ? item : undefined;
@@ -118,12 +141,10 @@ function CatalogTab({ resource }: { resource: Resource }) {
             const deleteHint = profile?.isDefault ? tx('请先取消默认或指定其他默认方案', 'Unset or replace the default first')
               : refs.length ? tx('请先在以下订阅中移除此分组：', 'Remove the group from these profiles first: ') + refs.map(p => p.name).join(' · ') : undefined;
             return (
-              <div key={item.id} className="sc-entry">
+              <div key={item.id} className={profile ? 'sc-entry sc-profile' : 'sc-entry'}>
                 <div>
                   <div className="mcui-inline-row">
                     <strong>{item.name}</strong>
-                    {profile && hasClashOptions(profile.options) && <Tag color="cyan">{profile.options.clashRouting?.preset
-                      ? presetLabels(tx)[profile.options.clashRouting.preset] : tx('自定义 Clash', 'Custom Clash')}</Tag>}
                     {profile?.isDefault && <Tag color="blue">{tx('客户端默认', 'Client default')}</Tag>}
                     {profile && <Tag color={profile.enabled ? 'success' : 'default'}>{profile.enabled ? tx('启用', 'Enabled') : tx('停用', 'Disabled')}</Tag>}
                     {'region' in item && item.region && <Tag color="blue">{item.region}</Tag>}
@@ -138,6 +159,12 @@ function CatalogTab({ resource }: { resource: Resource }) {
                   <div className="sub-meta">{label}</div>
                   <div>{ordered.slice(0, 3).join(' → ') || '—'}{ordered.length > 3 && ` … +${ordered.length - 3}`}</div>
                 </div>
+                {profile && <div className="sc-routing-link">
+                  <Button type="link" size="small" onClick={() => { setOpenRouting(true); setEditing(profile); }}>
+                    {profile.options.clashRouting?.preset ? presets[profile.options.clashRouting.preset]
+                      : hasClashOptions(profile.options) ? tx('自定义 Clash', 'Custom Clash') : tx('配置分流', 'Set routing')}
+                  </Button>
+                </div>}
                 <div className="sc-row-actions">
                   {profile && <>
                     <Button size="small" icon={<QrcodeOutlined />} disabled={!profile.shareId} onClick={() => setShare(profile)}>{tx('分享', 'Share')}</Button>
@@ -155,7 +182,7 @@ function CatalogTab({ resource }: { resource: Resource }) {
         </div>}
       </>}
       {editing && (isProfile ? (
-        <ProfileEditor initialClientId={clientId} profile={editing !== 'new' && 'clientId' in editing ? editing : undefined} catalog={catalog} onClose={close} />
+        <ProfileEditor openRouting={openRouting} onShare={setShare} initialClientId={clientId} profile={editing !== 'new' && 'clientId' in editing ? editing : undefined} catalog={catalog} onClose={close} />
       ) : (
         <GroupEditor group={editing !== 'new' && 'region' in editing ? editing : undefined} inbounds={catalog.inbounds}
           refs={editing === 'new' ? [] : references.get(editing.id) ?? []} onClose={close} />
