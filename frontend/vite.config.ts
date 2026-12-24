@@ -3,6 +3,11 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   base: '/',
+  // Master rewrites entry HTML at request time. Resolve lazy JS/CSS preloads
+  // against their importing chunk so deep links also honor the panel base path.
+  experimental: {
+    renderBuiltUrl: (_file, { hostType }) => ({ relative: hostType === 'js' }),
+  },
   plugins: [react()],
   build: {
     outDir: '../internal/master/dist',
