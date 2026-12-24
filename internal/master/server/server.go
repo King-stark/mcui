@@ -637,6 +637,7 @@ func (s *Server) Handler() http.Handler {
 	}))
 
 	mux.HandleFunc("GET /api/overview", s.requireScope(service.TokenScopeMonitor, s.handleOverview))
+	mux.HandleFunc("GET /api/overview/tasks", s.requireScope(service.TokenScopeReadonly, s.handleOverviewTasks))
 	mux.HandleFunc("GET /api/overview/analytics", s.requireScope(service.TokenScopeMonitor, s.handleOverviewAnalytics))
 
 	// Nodes & Remote Core Lifecycle

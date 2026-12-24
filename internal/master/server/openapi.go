@@ -394,6 +394,9 @@ func buildOpenAPISpec() map[string]any {
 			"/api/overview": map[string]any{
 				"get": makeOp(opOpts{summary: "Cluster overview KPIs (nodes, cores, inbounds, clients, traffic)", tag: "Monitoring", scope: "monitor"}),
 			},
+			"/api/overview/tasks": map[string]any{
+				"get": makeOp(opOpts{summary: "Current node, core, client quota/expiry and certificate action items", tag: "Monitoring", scope: "readonly"}),
+			},
 			"/api/overview/analytics": map[string]any{
 				"get": makeOp(opOpts{
 					summary: "Time-series traffic & node uptime analytics",

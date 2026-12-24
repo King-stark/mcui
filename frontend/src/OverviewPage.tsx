@@ -25,6 +25,7 @@ import {
 import { NodeCoreSummary } from './CoreWidgets';
 import { compareCoreType, getCoreDescriptor, isCoreAwaitingConfig } from './cores';
 import { useI18n } from './i18n';
+import OverviewTasks from './OverviewTasks';
 import { useWsConnected } from './wsContext';
 
 function resourceStrokeColor(percent: number, baseColor: string): string {
@@ -238,6 +239,8 @@ export default function OverviewPage() {
           </div>
         </Card>
       </div>
+
+      <OverviewTasks />
 
       <Card
         className="mcui-card"

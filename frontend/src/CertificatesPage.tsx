@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -58,6 +59,8 @@ function renderCertStatus(status: string, tx: TxFn): { label: string; color: str
 export default function CertificatesPage() {
   const { tx } = useI18n();
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const focusedId = searchParams.get('certificateId');
   const [createOpen, setCreateOpen] = useState(false);
   const [deploying, setDeploying] = useState<ManagedCertificate | null>(null);
   const [deployNodeIds, setDeployNodeIds] = useState<number[]>([]);
@@ -385,15 +388,18 @@ export default function CertificatesPage() {
           </Space>
         }
       >
+        {focusedId && <Button size="small" type="link" onClick={() => setSearchParams({}, { replace: true })}>
+          {tx('查看全部证书', 'Show all certificates')}
+        </Button>}
         <Table
           rowKey="id"
           size="small"
           loading={isLoading}
-          dataSource={certificates}
+          dataSource={focusedId ? certificates.filter((cert) => cert.id === focusedId) : certificates}
           columns={columns}
           pagination={{ pageSize: 12, hideOnSinglePage: true }}
           scroll={{ x: 960 }}
-          locale={{ emptyText: tx('暂无托管证书，点击右上角「申请证书」开始签发', 'No certificates yet — click "Issue Certificate" to begin') }}
+          locale={{ emptyText: focusedId ? tx('未找到该证书', 'Certificate not found') : tx('暂无托管证书，点击右上角「申请证书」开始签发', 'No certificates yet — click "Issue Certificate" to begin') }}
         />
       </Card>
 

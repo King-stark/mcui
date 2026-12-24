@@ -14,6 +14,15 @@ import (
 	"github.com/hurried9326/mcui/pkg/proto"
 )
 
+func (s *Server) handleOverviewTasks(w http.ResponseWriter, _ *http.Request, _ *model.User) {
+	tasks, err := s.statsSvc.OverviewTasks(time.Now(), s.tunnels.IsOnline, s.notifySvc.GetNodeOfflineGraceDuration())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, proto.APIEnvelope[any]{Msg: "cannot load overview tasks"})
+		return
+	}
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[*[]service.OverviewTask]{Success: true, Obj: &tasks})
+}
+
 func (s *Server) handleOverviewAnalytics(w http.ResponseWriter, r *http.Request, _ *model.User) {
 	rangeKey := strings.TrimSpace(r.URL.Query().Get("range"))
 	analytics, err := s.statsSvc.GetAnalytics(rangeKey)

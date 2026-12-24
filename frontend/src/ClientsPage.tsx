@@ -191,12 +191,14 @@ export default function ClientsPage() {
   const { tx } = useI18n();
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const focusedId = searchParams.get('clientId');
   const keyword = searchParams.get('q') ?? '';
   const statusParam = searchParams.get('status');
   const statusFilter: 'all' | 'enabled' | 'disabled' =
     statusParam === 'enabled' || statusParam === 'disabled' ? statusParam : 'all';
   const updateClientFilters = (patch: { q?: string; status?: 'all' | 'enabled' | 'disabled' }) => {
     const next = new URLSearchParams(searchParams);
+    next.delete('clientId');
     if (patch.q !== undefined) {
       if (patch.q) next.set('q', patch.q);
       else next.delete('q');
@@ -292,6 +294,7 @@ export default function ClientsPage() {
   const filteredClients = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     return clients.filter((cl) => {
+      if (focusedId && String(cl.id) !== focusedId) return false;
       if (statusFilter === 'enabled' && !cl.enable) return false;
       if (statusFilter === 'disabled' && cl.enable) return false;
       if (!q) return true;
@@ -301,7 +304,7 @@ export default function ClientsPage() {
         (cl.comment || '').toLowerCase().includes(q)
       );
     });
-  }, [clients, keyword, statusFilter]);
+  }, [clients, keyword, statusFilter, focusedId]);
 
   const saveMutation = useMutation({
     mutationFn: (v: ClientFormValues) => {
@@ -482,7 +485,8 @@ export default function ClientsPage() {
               { label: tx('已停用', 'Disabled'), value: 'disabled' },
             ]}
           />
-          {(keyword.trim().length > 0 || statusFilter !== 'all') && (
+          {focusedId && <Tag>{tx('客户端', 'Client')} #{focusedId}</Tag>}
+          {(focusedId || keyword.trim().length > 0 || statusFilter !== 'all') && (
             <Button
               onClick={() => updateClientFilters({ q: '', status: 'all' })}
             >
