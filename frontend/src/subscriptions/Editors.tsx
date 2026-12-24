@@ -3,7 +3,8 @@ import { Alert, Button, Drawer, Form, Input, Select, Switch, Tabs, message } fro
 import { ArrowDownOutlined, ArrowUpOutlined, CloseOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
 import { formatInboundPort, formatProtocolLabel } from '../cores';
 import { useI18n } from '../i18n';
-import { profileDraft, useSubscriptionMutation, type Catalog, type Group, type Profile, type ProfileOptions } from './model';
+import ClashRoutingEditor, { routingError } from './ClashRoutingEditor';
+import { hasClashOptions, profileDraft, useSubscriptionMutation, type Catalog, type Group, type Profile, type ProfileOptions } from './model';
 import OrderedPicker from './OrderedPicker';
 import { PreviewModal } from './Output';
 
@@ -194,7 +195,7 @@ export function ProfileEditor({ profile, catalog, initialClientId, onClose }: {
     : selectedGroups.length !== selected.size ? tx('请移除已失效的分组', 'Remove missing groups')
     : draft.templateId && !template ? tx('请选择有效模板或内置默认值', 'Choose a valid template or built-in defaults')
     : draft.options.regions.some(r => !regionCode.test(r)) ? tx('地区须为两个大写英文字母', 'Use two-letter uppercase region codes')
-    : draft.options.renameRules.some(rule => !rule.pattern) ? tx('请输入重命名规则', 'Enter a rename pattern') : undefined;
+    : draft.options.renameRules.some(rule => !rule.pattern) ? tx('请输入重命名规则', 'Enter a rename pattern') : routingError(draft.options, tx);
   const payload = { ...draft, name: draft.name.trim() };
   function submit(previewOnly: boolean) {
     setSubmitted(true);
@@ -271,14 +272,9 @@ export function ProfileEditor({ profile, catalog, initialClientId, onClose }: {
             ...(draft.templateId && !template ? [{ value: draft.templateId, disabled: true, label: tx(`模板已失效 #${draft.templateId}`, `Missing template #${draft.templateId}`) }] : []),
           ]} />
       </Form.Item>
-      <Form.Item label={tx('Clash / Mihomo 自定义覆写（YAML）', 'Clash / Mihomo override (YAML)')} htmlFor="sc-override"
-        extra={tx('最多 16 KiB。支持端口、模式、DNS、hosts 等。prepend-rules 插入规则，rules 替换规则；不能改写代理和策略组。',
-          'Max 16 KiB. Supports ports, mode, DNS, hosts and more. Use prepend-rules to insert or rules to replace rules. Proxies and groups are protected.')}>
-        <Input.TextArea id="sc-override" className="mono" autoSize={{ minRows: 4, maxRows: 14 }} spellCheck={false}
-          placeholder={'ipv6: true\nprepend-rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT'} value={draft.options.clashOverride}
-          onChange={e => setDraft({ ...draft, options: { ...draft.options, clashOverride: e.target.value } })} />
-      </Form.Item>
-      {preview && <PreviewModal draft={payload} initialFormat={draft.options.clashOverride.trim() ? 'clash' : template?.format} onClose={() => setPreview(false)} />}
+      <ClashRoutingEditor options={draft.options}
+        onChange={patch => setDraft({ ...draft, options: { ...draft.options, ...patch } })} />
+      {preview && <PreviewModal draft={payload} initialFormat={hasClashOptions(draft.options) ? 'clash' : template?.format} onClose={() => setPreview(false)} />}
     </Editor>
   );
 }

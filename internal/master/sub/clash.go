@@ -266,6 +266,7 @@ func buildClashConfig(ib model.Inbound, cl model.Client, host, flow, remark stri
 func BuildClashYAML(bundle *SubscriptionBundle, skipProtocols map[string]bool) string {
 	var proxyBlocks []string
 	var proxyNames []string
+	var nodes []routingNode
 	for _, item := range bundle.LinkItems {
 		if item.ClashConfig == "" {
 			continue
@@ -276,48 +277,23 @@ func BuildClashYAML(bundle *SubscriptionBundle, skipProtocols map[string]bool) s
 		firstLine, _, _ := strings.Cut(item.ClashConfig, "\n")
 		name := strings.TrimSpace(strings.TrimPrefix(firstLine, "- name:"))
 		proxyNames = append(proxyNames, name)
+		nodes = append(nodes, routingNode{item.InboundRemark, item.Region})
 		for _, line := range strings.Split(item.ClashConfig, "\n") {
 			proxyBlocks = append(proxyBlocks, "  "+line)
 		}
 	}
 
 	tpl := renderTemplate(bundle.Template, "clash", proxyNames)
-	override, _ := parseClashOverride(bundle.ClashOverride) // Ignore invalid stored overrides in full.
+	plan, _ := compileClash(bundle.ClashRouting, bundle.ClashOverride) // Discard invalid stored routing as a unit.
 	var b strings.Builder
-	override.writeHeader(&b, tpl.MixedPort)
+	plan.override.writeHeader(&b, tpl.MixedPort)
 	b.WriteString("proxies:\n")
 	if len(proxyBlocks) > 0 {
 		b.WriteString(strings.Join(proxyBlocks, "\n"))
 		b.WriteByte('\n')
 	}
-	b.WriteString("proxy-groups:\n")
-	b.WriteString("  - name: " + yamlString(tpl.GroupName) + "\n")
-	b.WriteString("    type: select\n")
-	b.WriteString("    proxies:\n")
-	if len(proxyNames) > 0 {
-		b.WriteString("      - Auto\n")
-		for _, n := range proxyNames {
-			b.WriteString("      - " + n + "\n")
-		}
-	}
-	b.WriteString("      - DIRECT\n")
-	if len(proxyNames) > 0 {
-		b.WriteString("  - name: Auto\n")
-		b.WriteString("    type: url-test\n")
-		b.WriteString("    url: " + tpl.TestURL + "\n")
-		fmt.Fprintf(&b, "    interval: %d\n", tpl.IntervalSeconds)
-		b.WriteString("    proxies:\n")
-		for _, n := range proxyNames {
-			b.WriteString("      - " + n + "\n")
-		}
-	}
-	b.WriteString("rules:\n")
-	for _, rule := range override.rules {
-		b.WriteString("  - " + yamlQuoted(rule) + "\n")
-	}
-	if !override.replace {
-		b.WriteString("  - MATCH," + tpl.GroupName + "\n")
-	}
+	targets := plan.writeGroups(&b, tpl, proxyNames, nodes)
+	plan.writeRules(&b, targets)
 	return b.String()
 }
 

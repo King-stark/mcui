@@ -68,7 +68,7 @@ func ValidateOptions(opts model.SubscriptionOptions) error {
 			return fmt.Errorf("rename rule %d: %w", i+1, err)
 		}
 	}
-	if err := validateClashOverride(opts.ClashOverride); err != nil {
+	if _, err := compileClash(opts.ClashRouting, opts.ClashOverride); err != nil {
 		return err
 	}
 	if len(opts.Protocols) > 32 || len(opts.Regions) > 256 {

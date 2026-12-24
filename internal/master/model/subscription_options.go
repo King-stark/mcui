@@ -7,16 +7,17 @@ type RenameRule struct {
 
 // SubscriptionOptions describes filters, ordering and display-name changes for a subscription.
 type SubscriptionOptions struct {
-	Include           string       `json:"include"`
-	Exclude           string       `json:"exclude"`
-	Protocols         []string     `json:"protocols"`
-	Regions           []string     `json:"regions"`
-	RenamePattern     string       `json:"renamePattern"`
-	RenameReplacement string       `json:"renameReplacement"`
-	RenameRules       []RenameRule `json:"renameRules"`
-	ClashOverride     string       `json:"clashOverride"`
-	Prefix            string       `json:"prefix"`
-	Suffix            string       `json:"suffix"`
-	AddFlag           bool         `json:"addFlag"`
-	Sort              string       `json:"sort"`
+	Include           string        `json:"include"`
+	Exclude           string        `json:"exclude"`
+	Protocols         []string      `json:"protocols"`
+	Regions           []string      `json:"regions"`
+	RenamePattern     string        `json:"renamePattern"`
+	RenameReplacement string        `json:"renameReplacement"`
+	RenameRules       []RenameRule  `json:"renameRules"`
+	ClashOverride     string        `json:"clashOverride"`
+	ClashRouting      *ClashRouting `json:"clashRouting,omitempty"`
+	Prefix            string        `json:"prefix"`
+	Suffix            string        `json:"suffix"`
+	AddFlag           bool          `json:"addFlag"`
+	Sort              string        `json:"sort"`
 }

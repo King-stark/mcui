@@ -324,9 +324,40 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 - 明文或 Base64 的 URI 列表（如 `vless://`、`vmess://`、`trojan://`、`ss://`）进入 raw / Base64；Clash YAML 只提取 `proxies` 中支持的节点字段，不导入上游规则、providers 或插件，仅进入 Clash / Mihomo。远程节点不跨格式转换，可在草稿预览核对输出。
 - 只使用可信、允许再分发的来源。选中即向该客户端分享上游节点凭据，**不需要本地入站绑定**，不下发给 Agent。停用、到期或用尽本地配额会停止分发，但无法撤回已下载的上游凭据或计量上游流量。源地址和节点凭据存于数据库与快照，请保护或加密备份。
 
+### Clash / Mihomo 分流
+
+**快速开始**：在「订阅中心 → 订阅方案」新建或编辑方案，选好客户端和来源，在「分流预设」选 **ACL4SSR 精简版**。点「预览草稿」查看 `proxy-groups`、`rule-providers` 和 `rules`，保存后用「分享 → Clash / Mihomo」的地址更新客户端，使用规则模式。原客户端地址只有在设为默认方案时才会跟随。分流与输出模板独立，只影响 Clash / Mihomo，不修改节点授权、服务端路由或其他格式。
+
+| 预设（`options.clashRouting.preset`） | 规则顺序（先匹配先生效） |
+| --- | --- |
+| 不使用预设（空串或省略） | 保持原有 `MATCH,主策略组`；可单独添加远程规则集或 YAML |
+| 绕过局域网和中国大陆 `bypass` | 本地及常见内网网段直连 → GEOSITE cn 直连 → GEOIP CN 直连 → 主策略组 |
+| ACL4SSR 精简版 `acl-lite` | 内网直连 → ProxyLite 走主策略组 → ChinaDomain 和 GEOIP CN 直连 → 主策略组 |
+| ACL4SSR 标准版 `acl-standard` | 内网直连 → UnBan 直连、BanAD 拦截 → OpenAi、YouTube、Netflix、Telegram、Microsoft、Apple 独立策略组 → ProxyGFWlist 走主策略组 → ChinaDomain 和 GEOIP CN 直连 → 主策略组 |
+
+这两套 ACL4SSR 预设是 MCUI 对 [ACL4SSR 规则文件](https://github.com/ACL4SSR/ACL4SSR/tree/master/Clash/Providers) 的组合，不是导入整份 `.ini`。标准版可以分别关闭广告过滤和各服务组；独立服务组默认跟随主组，可在客户端切换。GEOIP / GEOSITE 需要客户端具备相应地理数据。建议使用新版 Mihomo，老版 Clash 不一定支持这些规则、MRS 或节点协议。
+
+- **地区测速组**：只统计本次实际输出的节点。先取第一个命中分组的两位地区码，缺失时按最终名称识别 HK、TW、JP、SG、US、KR 的常见标记。按地区生成 `Region JP` 等测速组，在主组和服务组中可选。
+- **自定义策略组**：最多 16 个，选择手动或测速，按两位大写地区码和最终名称 Go 正则（最多 256 字节）同时筛选，留空不限。空组仅含 `REJECT`，不自动扩大范围。组名以字母或数字开头，最多 64 个字母、数字、空格、点、下划线或连字符；避免内置名、服务名和重名。遇到节点或模板组重名，生成的附加组自动加序号，规则目标同步改写。
+- **远程规则集**：不是「远程订阅」。按显示顺序在预设前匹配，每个规则集自动生成一条 `RULE-SET`。目标为 `Proxy`（跟随实际主组）、`Auto`、`DIRECT`、`REJECT`、自定义组或已启用的服务组。最多 16 个；标识为 1–64 个英文字母、数字、下划线、点或连字符，不以点、连字符或 `ACL-` 开头。`classical`、`domain`、`ipcidr` 支持 `yaml` 和 `text`；后两者还支持 `mrs`。请按上游实际文件选择，不能直接使用订阅链接或 subconverter 配置。
+- **下载与隐私**：由客户端按 `interval` 更新，默认 86400 秒，可设置 3600–604800 秒，单个规则集为 0 或省略时继承。只支持不带账号、端口、查询或片段的 HTTPS 域名和简单路径（最多 512 字符）。**地址以明文下发，下载方会连接上游**，仅用可信的公开规则，不要填私密链接。主控不访问或校验上游内容；预览成功不代表客户端可下载或解析规则。客户端需能访问相应域名，包括 `raw.githubusercontent.com`。
+
+管理接口示例（方案 `options` 的一部分；旧方案可省略 `clashRouting`）：
+
+```json
+{
+  "clashRouting": {
+    "preset": "acl-standard", "regionGroups": true, "interval": 86400,
+    "disabled": ["BanAD", "Apple"],
+    "groups": [{"name":"Japan","type":"url-test","region":"JP","filter":""}],
+    "providers": [{"name":"MySet","url":"https://example.org/rules.yaml","behavior":"classical","format":"yaml","target":"Japan","interval":0}]
+  }
+}
+```
+
 ### Clash / Mihomo 自定义覆写
 
-在方案的 `options.clashOverride` 填写单个 YAML 映射（最多 16 KiB）。在模板之后应用，仅影响 Clash / Mihomo。示例：
+在「高级覆写」填写单个 YAML 映射（`options.clashOverride`，最多 16 KiB）。通常无需填写。例：让指定网站优先直连，同时保留分流预设：
 
 ```yaml
 ipv6: true
@@ -338,7 +369,9 @@ prepend-rules:
   - DOMAIN-SUFFIX,example.org,DIRECT
 ```
 
-允许 `mode`、`log-level`、`ipv6`、`unified-delay`、`tcp-concurrent`、`mixed-port`、`port`、`socks-port`、`hosts`（域名映射到 IP）、`dns`（开关、增强模式、fake-ip-range、解析器列表等）。`prepend-rules` 在模板 MATCH 前插入；`rules` 全量替换，两者互斥。支持 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、IP-CIDR、IP-CIDR6、SRC-PORT、DST-PORT、NETWORK，MATCH 仅可出现在替换列表末尾。目标名称需自行与实际策略组对应。拒绝未知项、锚点、别名、重复键、脚本、控制器、providers 和自定义代理或策略组，`allow-lan` 固定为 false。
+- 顺序为 **`prepend-rules` → 自定义远程规则集 → 预设 → MATCH**。如果使用 `rules`，则完全替换这四部分，只保留被引用的规则集定义，建议最后写 `MATCH,Proxy`。两个字段不能同时使用。设置 `mode: global` 或 `mode: direct` 不会按规则分流。
+- 支持 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、IP-CIDR、IP-CIDR6、SRC-PORT、DST-PORT、NETWORK、GEOIP、GEOSITE、RULE-SET；MATCH 仅可出现在替换列表末尾。`RULE-SET` 只允许引用上方已配置的标识或预设已启用的 `ACL-文件名`（不含扩展名），如 `RULE-SET,MySet,Japan`。策略名称请对照预览，`Proxy` 自动对应模板主组。
+- 允许 `mode`、`log-level`、`ipv6`、`unified-delay`、`tcp-concurrent`、`mixed-port`、`port`、`socks-port`、`hosts`（域名映射到 IP）、`dns`（开关、增强模式、fake-ip-range、解析器列表等）。拒绝未知项、锚点、别名、重复键、脚本、控制器以及直接在 YAML 中写 providers、代理或策略组。`allow-lan` 固定为 false。
 
 ### 模板与管理接口
 

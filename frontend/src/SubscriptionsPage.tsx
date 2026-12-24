@@ -9,7 +9,8 @@ import Remotes from './subscriptions/Remotes';
 import SubscriptionTemplates from './SubscriptionTemplates';
 import { GroupEditor, ProfileEditor } from './subscriptions/Editors';
 import { PreviewModal, ShareModal } from './subscriptions/Output';
-import { profileDraft, useSubscriptionMutation, type Group, type Profile, type Remote, type Resource, type Template } from './subscriptions/model';
+import { presetLabels } from './subscriptions/ClashRoutingEditor';
+import { hasClashOptions, profileDraft, useSubscriptionMutation, type Group, type Profile, type Remote, type Resource, type Template } from './subscriptions/model';
 import './subscriptions/styles.css';
 
 function useList<T>(key: string, path: string, enabled = true) {
@@ -121,6 +122,8 @@ function CatalogTab({ resource }: { resource: Resource }) {
                 <div>
                   <div className="mcui-inline-row">
                     <strong>{item.name}</strong>
+                    {profile && hasClashOptions(profile.options) && <Tag color="cyan">{profile.options.clashRouting?.preset
+                      ? presetLabels(tx)[profile.options.clashRouting.preset] : tx('自定义 Clash', 'Custom Clash')}</Tag>}
                     {profile?.isDefault && <Tag color="blue">{tx('客户端默认', 'Client default')}</Tag>}
                     {profile && <Tag color={profile.enabled ? 'success' : 'default'}>{profile.enabled ? tx('启用', 'Enabled') : tx('停用', 'Disabled')}</Tag>}
                     {'region' in item && item.region && <Tag color="blue">{item.region}</Tag>}
@@ -158,7 +161,7 @@ function CatalogTab({ resource }: { resource: Resource }) {
           refs={editing === 'new' ? [] : references.get(editing.id) ?? []} onClose={close} />
       ))}
       {share && <ShareModal profile={share} onClose={() => setShare(undefined)} />}
-      {preview && <PreviewModal draft={profileDraft(preview)} initialFormat={preview.options.clashOverride?.trim() ? 'clash' : catalog.templates.find(t => t.id === preview.templateId)?.format}
+      {preview && <PreviewModal draft={profileDraft(preview)} initialFormat={hasClashOptions(preview.options) ? 'clash' : catalog.templates.find(t => t.id === preview.templateId)?.format}
         onClose={() => setPreview(undefined)} />}
       {deleting && <Modal open className="sub-modal" title={isProfile ? tx('删除订阅？', 'Delete profile?') : tx('删除分组？', 'Delete group?')}
         okText={tx('删除', 'Delete')} cancelText={tx('取消', 'Cancel')} okButtonProps={{ danger: true }} confirmLoading={remove.isPending}

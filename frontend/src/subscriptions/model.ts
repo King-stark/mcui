@@ -15,7 +15,29 @@ export interface Remote {
   updatedAt: number;
 }
 
+export interface ClashRouting {
+  preset: '' | 'bypass' | 'acl-lite' | 'acl-standard';
+  interval: number;
+  regionGroups: boolean;
+  disabled: string[];
+  groups: { name: string; type: 'select' | 'url-test'; region: string; filter: string }[];
+  providers: { name: string; url: string; behavior: string; format: string; target: string; interval: number }[];
+}
+
+export function routingDraft(r?: ClashRouting): ClashRouting {
+  return {
+    preset: r?.preset ?? '', interval: r?.interval || 86400, regionGroups: !!r?.regionGroups,
+    disabled: r?.disabled ?? [], groups: r?.groups ?? [], providers: r?.providers ?? [],
+  };
+}
+
+export function hasClashOptions(options: ProfileOptions) {
+  const r = options.clashRouting;
+  return !!(options.clashOverride?.trim() || r?.preset || r?.regionGroups || r?.providers?.length || r?.groups?.length);
+}
+
 export interface ProfileOptions {
+  clashRouting?: ClashRouting;
   include: string;
   exclude: string;
   protocols: string[];
@@ -79,6 +101,7 @@ export function profileDraft(profile?: Profile): ProfileDraft {
         ...(options?.renamePattern ? [{ pattern: options.renamePattern, replacement: options.renameReplacement ?? '' }] : []),
         ...(options?.renameRules ?? []),
       ],
+      clashRouting: options?.clashRouting && routingDraft(options.clashRouting),
       clashOverride: options?.clashOverride ?? '',
       prefix: options?.prefix ?? '', suffix: options?.suffix ?? '', addFlag: options?.addFlag ?? false,
       sort: options?.sort || 'group',

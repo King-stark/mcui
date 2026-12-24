@@ -90,7 +90,7 @@ func TestProfileMixedSourcesAndRemoteOnly(t *testing.T) {
 	cl := seedProfileClient(t, db)
 	svc := sub.NewService(db)
 	ctx := t.Context()
-	group := model.SubscriptionGroup{Name: "Group", InboundIDs: []uint{2, 3}}
+	group := model.SubscriptionGroup{Name: "Group", Region: "JP", InboundIDs: []uint{2, 3}}
 	if err := svc.SaveGroup(ctx, &group); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,8 @@ func TestProfileMixedSourcesAndRemoteOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := model.SubscriptionProfile{ClientID: cl.ID, Name: "Mixed", GroupIDs: []uint{group.ID}, InboundIDs: []uint{1, 2}, RemoteIDs: []uint{remote.ID}, IsDefault: true, Enabled: true,
-		Options: model.SubscriptionOptions{RenameRules: []model.RenameRule{{Pattern: "^Tokyo", Replacement: "JP"}, {Pattern: "^JP", Replacement: "East"}}, ClashOverride: "mixed-port: 9001"}}
+		Options: model.SubscriptionOptions{RenameRules: []model.RenameRule{{Pattern: "^Tokyo", Replacement: "JP"}, {Pattern: "^JP", Replacement: "East"}}, ClashOverride: "mixed-port: 9001",
+			ClashRouting: &model.ClashRouting{Preset: "acl-lite", RegionGroups: true}}}
 	if err := svc.SaveProfile(ctx, &p); err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +120,9 @@ func TestProfileMixedSourcesAndRemoteOnly(t *testing.T) {
 			t.Fatalf("unexpected mixed links: %v", err)
 		}
 		output := sub.BuildClashYAML(b, nil)
+		if !strings.Contains(output, "RULE-SET,ACL-ChinaDomain,DIRECT") || !strings.Contains(output, "Region JP") {
+			t.Fatal("profile routing missing from delivery")
+		}
 		var cfg struct {
 			Proxies []struct{ Name string }
 			Port    int `yaml:"mixed-port"`

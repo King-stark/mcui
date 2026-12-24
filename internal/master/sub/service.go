@@ -25,6 +25,7 @@ func NewService(gdb *gorm.DB) *Service {
 }
 
 type ShareLinkItem struct {
+	Region         string             `json:"-"`
 	ClientLines    map[string]string  `json:"-"`
 	CoreType       proto.CoreType     `json:"coreType"`
 	NodeID         uint               `json:"nodeId"`
@@ -39,6 +40,7 @@ type ShareLinkItem struct {
 }
 
 type SubscriptionBundle struct {
+	ClashRouting  *model.ClashRouting         `json:"-"`
 	ClashOverride string                      `json:"-"`
 	Template      *model.SubscriptionTemplate `json:"-"`
 	Client        model.Client                `json:"client"`
@@ -92,6 +94,7 @@ func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *Subs
 	}
 	if plan != nil {
 		bundle.Template = plan.template
+		bundle.ClashRouting = plan.options.ClashRouting
 		bundle.ClashOverride = plan.options.ClashOverride
 	}
 	status := "active"
@@ -249,6 +252,7 @@ func (s *Service) buildForClient(cl model.Client, appendNode bool, preview *Subs
 		}
 		if uri != "" || clashCfg != "" || len(sbItems) > 0 || len(lines) > 0 {
 			bundle.LinkItems = append(bundle.LinkItems, ShareLinkItem{
+				Region:         regions[ib.ID],
 				ClientLines:    lines,
 				CoreType:       ib.CoreType,
 				NodeID:         node.ID,

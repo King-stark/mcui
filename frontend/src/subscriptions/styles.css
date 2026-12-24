@@ -123,6 +123,21 @@ button.sc-choice:focus-visible {
   color: var(--mcui-danger);
 }
 
+.sc-routing-row {
+  border: 1px solid var(--mcui-border);
+  background: var(--mcui-surface-subtle);
+  border-radius: 10px;
+  padding: 4px 14px;
+}
+
+.sc-routing-row .sc-picker-head {
+  padding-inline: 0;
+}
+
+.sc-routing-row .ant-form-item {
+  margin-bottom: 12px;
+}
+
 .sc-rule {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;

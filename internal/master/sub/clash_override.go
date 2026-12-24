@@ -23,11 +23,11 @@ type clashOverride struct {
 }
 
 func validateClashOverride(raw string) error {
-	_, err := parseClashOverride(raw)
+	_, err := parseClashOverride(raw, nil)
 	return err
 }
 
-func parseClashOverride(raw string) (clashOverride, error) {
+func parseClashOverride(raw string, providers map[string]ruleProvider) (clashOverride, error) {
 	if len(raw) > maxClashOverrideBytes || !utf8.ValidString(raw) {
 		return clashOverride{}, fmt.Errorf("clashOverride must be UTF-8 (max %d bytes)", maxClashOverrideBytes)
 	}
@@ -57,7 +57,7 @@ func parseClashOverride(raw string) (clashOverride, error) {
 			}
 			for i, item := range items {
 				rule, _ := item.(string)
-				if !validClashRule(rule, o.replace && i == len(items)-1) {
+				if !validClashRule(rule, o.replace && i == len(items)-1, providers) {
 					return clashOverride{}, fmt.Errorf("invalid clashOverride.%s rule %d", key, i+1)
 				}
 				o.rules = append(o.rules, rule)
@@ -170,8 +170,8 @@ func clashPort(s string) bool {
 	return err == nil && port != 0
 }
 
-// Only standalone matchers: no scripts, rule sets, sub-rules or external data.
-func validClashRule(s string, allowMatch bool) bool {
+// Rule sets must refer to a provider declared in the structured routing config.
+func validClashRule(s string, allowMatch bool, providers map[string]ruleProvider) bool {
 	parts := strings.Split(s, ",")
 	if len(parts) == 2 {
 		return allowMatch && parts[0] == "MATCH" && templateGroup.MatchString(parts[1])
@@ -179,9 +179,19 @@ func validClashRule(s string, allowMatch bool) bool {
 	if len(parts) < 3 || len(parts) > 4 || !templateGroup.MatchString(parts[2]) {
 		return false
 	}
+	if len(parts) == 4 && parts[3] != "no-resolve" {
+		return false
+	}
+	switch parts[0] {
+	case "RULE-SET":
+		_, ok := providers[parts[1]]
+		return ok
+	case "GEOIP", "GEOSITE":
+		return geoName.MatchString(parts[1]) && (parts[0] == "GEOIP" || len(parts) == 3)
+	}
 	if parts[0] == "IP-CIDR" || parts[0] == "IP-CIDR6" {
 		p, err := netip.ParsePrefix(parts[1])
-		return err == nil && p.Addr().Is6() == (parts[0] == "IP-CIDR6") && (len(parts) == 3 || parts[3] == "no-resolve")
+		return err == nil && p.Addr().Is6() == (parts[0] == "IP-CIDR6")
 	}
 	if len(parts) != 3 {
 		return false
