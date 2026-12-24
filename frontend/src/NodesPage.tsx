@@ -34,6 +34,7 @@ import {
   SyncOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AssetSummary, NodeAssetCard, useNodeAssets } from './NodeAssets';
 import NodePerformance from './NodePerformance';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -158,6 +159,8 @@ export default function NodesPage() {
     refetchInterval: wsConnected ? 30_000 : 4_000,
   });
 
+  const assets = useNodeAssets();
+  const assetMap = assets.data;
   const activeNode = useMemo(
     () => (parsedNodeId && parsedNodeId > 0 ? nodes.find((n) => n.id === parsedNodeId) ?? null : null),
     [nodes, parsedNodeId],
@@ -173,7 +176,9 @@ export default function NodesPage() {
       if (statusFilter === 'online' && !n.online) return false;
       if (statusFilter === 'offline' && n.online) return false;
       if (!q) return true;
+      const asset = assetMap?.get(n.id);
       return (
+        (asset && [asset.region, asset.provider, ...asset.tags].some((value) => value.toLowerCase().includes(q))) ||
         n.name.toLowerCase().includes(q) ||
         (n.publicHost || '').toLowerCase().includes(q) ||
         (n.agentService || '').toLowerCase().includes(q) ||
@@ -182,7 +187,7 @@ export default function NodesPage() {
         (n.remark || '').toLowerCase().includes(q)
       );
     });
-  }, [nodes, keyword, statusFilter]);
+  }, [nodes, keyword, statusFilter, assetMap]);
 
   const applyNodeToCache = (updated: NodeItem) => {
     qc.setQueryData<NodeItem[]>(['nodes'], (prev) => {
@@ -251,6 +256,7 @@ export default function NodesPage() {
       form.resetFields();
       qc.invalidateQueries({ queryKey: ['nodes'] });
       qc.invalidateQueries({ queryKey: ['overview'] });
+      qc.invalidateQueries({ queryKey: ['node-assets'] });
       const initialService = data.node.agentService || '';
       setEnrollModal({
         nodeId: data.node.id,
@@ -335,6 +341,9 @@ export default function NodesPage() {
       qc.invalidateQueries({ queryKey: ['nodes'] });
       qc.invalidateQueries({ queryKey: ['inbounds'] });
       qc.invalidateQueries({ queryKey: ['overview'] });
+      qc.invalidateQueries({ queryKey: ['node-assets'] });
+      qc.invalidateQueries({ queryKey: ['/api/settings/public-status'] });
+      qc.invalidateQueries({ queryKey: ['overview-tasks'] });
       message.success(tx('节点已删除', 'Node deleted'));
     },
     onError: (e: Error) => message.error(e.message),
@@ -469,7 +478,7 @@ export default function NodesPage() {
             allowClear
             autoComplete="off"
             prefix={<SearchOutlined />}
-            placeholder={tx('搜索节点名 / IP / 备注', 'Search name / IP / remark')}
+            placeholder={tx('名称 / IP / 地区 / 标签 / 服务商', 'Name / IP / region / tag / provider')}
             value={keyword}
             onChange={(e) => updateNodeFilters({ q: e.target.value })}
             style={{ flex: '1 1 190px', minWidth: 180, maxWidth: 260 }}
@@ -607,6 +616,7 @@ export default function NodesPage() {
                 }
               >
                 <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+                  <AssetSummary asset={assetMap?.get(n.id)} />
                   <div className="mcui-kv-row">
                     <Typography.Text type="secondary" className="mcui-kv-label">
                       {tx('出口地址', 'Endpoint')}
@@ -1111,6 +1121,7 @@ export default function NodesPage() {
               <Descriptions.Item label={tx('累计下行', 'Total Download')}>{formatBytes(activeNode.netDownTotal)}</Descriptions.Item>
             </Descriptions>
 
+            <NodeAssetCard key={`asset-${activeNode.id}`} asset={assetMap?.get(activeNode.id)} failed={assets.isError} />
             <NodePerformance key={activeNode.id} nodeId={activeNode.id} />
 
             {activeNode.agentUpdateState === 'failed' && activeNode.agentUpdateError && (

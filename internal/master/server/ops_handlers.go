@@ -14,6 +14,37 @@ import (
 	"github.com/hurried9326/mcui/pkg/proto"
 )
 
+func (s *Server) handleNodeAssets(w http.ResponseWriter, _ *http.Request, _ *model.User) {
+	w.Header().Set("Cache-Control", "no-store")
+	items, err := s.nodeSvc.NodeAssets(time.Now())
+	if err != nil {
+		writeGormErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[*[]service.NodeAssetView]{Success: true, Obj: &items})
+}
+
+func (s *Server) handleSaveNodeAsset(w http.ResponseWriter, r *http.Request, user *model.User) {
+	id, ok := parseUintParam(w, r, "id")
+	if !ok {
+		return
+	}
+	var input service.NodeAsset
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: "invalid asset configuration"})
+		return
+	}
+	err := s.nodeSvc.SaveNodeAsset(id, input)
+	s.auditSvc.Record(user.Username, s.clientIP(r), "node.asset", fmt.Sprint(id), "update", err == nil)
+	if err != nil {
+		writeGormErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[bool]{Success: true, Obj: true})
+}
+
 func (s *Server) handleNodePerformance(w http.ResponseWriter, r *http.Request, _ *model.User) {
 	id, ok := parseUintParam(w, r, "id")
 	if !ok {

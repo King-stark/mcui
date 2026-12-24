@@ -418,6 +418,12 @@ func buildOpenAPISpec() map[string]any {
 				"put":    makeOp(opOpts{summary: "Partially update node metadata (omitted fields are preserved)", tag: "Nodes", scope: "admin", bodyRef: "NodeInput", params: []map[string]any{idParam}, extraStatus: map[string]any{"409": map[string]any{"description": "expectedAgentService conflict; obj contains the latest node when available"}}}),
 				"delete": makeOp(opOpts{summary: "Delete node", tag: "Nodes", scope: "admin", params: []map[string]any{idParam}}),
 			},
+			"/api/node-assets": map[string]any{
+				"get": makeOp(opOpts{summary: "Server inventory, billing and UTC month network usage", tag: "Nodes", scope: "readonly"}),
+			},
+			"/api/nodes/{id}/asset": map[string]any{
+				"put": makeOp(opOpts{summary: "Replace server asset metadata, renewal date and monthly traffic budget", tag: "Nodes", scope: "admin", params: []map[string]any{idParam}, hasBody: true}),
+			},
 			"/api/nodes/{id}/performance": map[string]any{
 				"get": makeOp(opOpts{summary: "Performance history with sample counts and null gaps", tag: "Monitoring", scope: "monitor", params: []map[string]any{idParam, queryParam("range", "string", "24h, 7d or 30d")}}),
 			},

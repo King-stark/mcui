@@ -348,6 +348,7 @@ func (s *NodeService) Enroll(req proto.EnrollRequest) (*proto.EnrollResponse, er
 			return err
 		}
 		node.NodeTokenHash = crypto.SHA256Hex(nodeToken)
+		node.UsageBaseline = false
 		node.EnrollTokenHash = ""
 		node.EnrollExpiresAt = 0
 		node.Hostname = req.Hostname
@@ -431,7 +432,9 @@ func (s *NodeService) HandleAgentReport(nodeID uint, rep proto.AgentReport) ([]u
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		var nodeRow model.Node
-		_ = tx.Select("id, name").First(&nodeRow, nodeID).Error
+		if err := tx.Select("id", "name", "usage_month", "usage_baseline", "month_up", "month_down", "net_up_total", "net_down_total", "uptime").First(&nodeRow, nodeID).Error; err != nil {
+			return err
+		}
 		nodeLabel := nodeRow.Name
 		if nodeLabel == "" {
 			nodeLabel = fmt.Sprintf("Node #%d", nodeID)
@@ -462,6 +465,7 @@ func (s *NodeService) HandleAgentReport(nodeID uint, rep proto.AgentReport) ([]u
 			"net_down_total": rep.System.NetDownTotal,
 			"uptime":         rep.System.Uptime,
 		}
+		updateMonthlyUsage(updates, nodeRow, rep.System, time.UnixMilli(now))
 		if rep.System.PublicIPv4 != "" {
 			updates["public_ipv4"] = rep.System.PublicIPv4
 		}

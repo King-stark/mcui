@@ -95,6 +95,7 @@ flowchart LR
 - **Observability, Backups & Security Hardening**
   - **Public status page**: Off by default. Publish selected server aliases and connectivity at `/status?lang=en`, with optional utilization percentages, ordering, layout and theme controls.
   - **Overview action items**: Filter offline nodes, core errors, quota warnings, expiring clients and certificate issues. Jump directly to the affected node, client or certificate.
+  - **Server inventory**: Manage regions, tags, providers, billing, renewal dates and monthly host traffic budgets. View action items or enable renewal and quota notifications. Budgets do not suspend service.
   - **Performance history**: View CPU, memory, disk and network rate charts in node details and configure global retention (1–365 days).
   - **Trends & Uptime**: Lightweight SQLite time-series rollup powering `24h / 7d / 30d` traffic charts (Y-axis ticks, empty states, hover tooltips), average uptime, and Top Nodes / Top Clients rankings with inline share bars and quick navigation.
   - **Certificates & quick DNS**: Save named Cloudflare API tokens on Master and select one for DNS-01. Optionally create DNS-only A / AAAA records for a single hostname using a deployment node’s public IPs before issuing and deploying. Existing records are not overwritten. Staging also writes live DNS.

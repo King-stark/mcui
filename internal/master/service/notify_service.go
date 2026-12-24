@@ -55,6 +55,8 @@ type NotificationSettings struct {
 	OnNodeOffline       bool `json:"onNodeOffline"`
 	NodeOfflineGraceSec int  `json:"nodeOfflineGraceSec"`
 	OnCoreCrash         bool `json:"onCoreCrash"`
+	OnNodeQuota         bool `json:"onNodeQuota"`
+	OnNodeRenewal       bool `json:"onNodeRenewal"`
 	OnClientQuota       bool `json:"onClientQuota"`
 	OnCertExpiry        bool `json:"onCertExpiry"`
 	OnLoginAlert        bool `json:"onLoginAlert"`
@@ -244,6 +246,14 @@ func (s *NotifyService) dispatch(ctx context.Context, eventType, title, body str
 			if !cfg.OnCoreCrash {
 				return nil
 			}
+		case "node_renewal":
+			if !cfg.OnNodeRenewal {
+				return errors.New("node renewal notifications disabled")
+			}
+		case "node_quota":
+			if !cfg.OnNodeQuota {
+				return errors.New("node quota notifications disabled")
+			}
 		case "client_quota":
 			if !cfg.OnClientQuota {
 				return nil
@@ -285,7 +295,7 @@ func (s *NotifyService) dispatch(ctx context.Context, eventType, title, body str
 		}
 	}
 
-	if force && !sentAny {
+	if (force || eventType == "node_renewal" || eventType == "node_quota") && !sentAny {
 		return errors.New("未启用任何通知通道，请先开启并配置 Telegram、Webhook 或 Email")
 	}
 	if len(errs) > 0 {

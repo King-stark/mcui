@@ -510,6 +510,8 @@ export interface NotificationSettings {
   onNodeOffline: boolean;
   nodeOfflineGraceSec: number;
   onCoreCrash: boolean;
+  onNodeQuota: boolean;
+  onNodeRenewal: boolean;
   onClientQuota: boolean;
   onCertExpiry: boolean;
   onLoginAlert: boolean;

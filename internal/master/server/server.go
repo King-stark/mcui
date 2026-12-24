@@ -426,6 +426,7 @@ func (s *Server) StartBackgroundLoop(ctx context.Context) {
 		s.clearAllOfflineTimers()
 	}()
 	s.agentUpdateSvc.TriggerBackgroundRefresh()
+	go s.notifySvc.RunAssetAlerts(ctx)
 	go s.acmeSvc.RenewDue(ctx)
 	if s.tgBotSvc != nil {
 		go s.tgBotSvc.Run(ctx)
@@ -648,6 +649,8 @@ func (s *Server) Handler() http.Handler {
 	// Nodes & Remote Core Lifecycle
 	mux.HandleFunc("GET /api/nodes", s.requireScope(service.TokenScopeMonitor, s.handleListNodes))
 	mux.HandleFunc("POST /api/nodes", s.requireAdmin(s.handleCreateNode))
+	mux.HandleFunc("GET /api/node-assets", s.requireScope(service.TokenScopeReadonly, s.handleNodeAssets))
+	mux.HandleFunc("PUT /api/nodes/{id}/asset", s.requireAdmin(s.handleSaveNodeAsset))
 	mux.HandleFunc("GET /api/nodes/{id}/performance", s.requireScope(service.TokenScopeMonitor, s.handleNodePerformance))
 	mux.HandleFunc("PUT /api/settings/performance", s.requireAdmin(s.handleSetPerformanceRetention))
 	mux.HandleFunc("GET /api/nodes/{id}", s.requireScope(service.TokenScopeMonitor, s.handleGetNode))

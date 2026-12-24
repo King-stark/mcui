@@ -27,7 +27,7 @@ type OverviewTask struct {
 // don't load client secrets or the client-inbound graph on each refresh.
 func (s *StatsService) OverviewTasks(now time.Time, online func(uint) bool, offlineGrace time.Duration) ([]OverviewTask, error) {
 	var nodes []model.Node
-	if err := s.db.Select("id", "name", "last_seen_at").Where("enabled = ?", true).
+	if err := s.db.Select("id", "name", "last_seen_at", "enabled", "asset_json", "usage_month", "month_up", "month_down").
 		Preload("Cores", "state = ?", proto.CoreError).Order("id").Find(&nodes).Error; err != nil {
 		return nil, err
 	}
@@ -42,6 +42,14 @@ func (s *StatsService) OverviewTasks(now time.Time, online func(uint) bool, offl
 
 	tasks := make([]OverviewTask, 0)
 	for _, node := range nodes {
+		items, err := assetTasks(node, now)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, items...)
+		if !node.Enabled {
+			continue
+		}
 		id := strconv.FormatUint(uint64(node.ID), 10)
 		if !online(node.ID) {
 			// Never connected is not an outage. Suppress stale core state while offline.

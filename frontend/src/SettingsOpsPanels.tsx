@@ -367,6 +367,12 @@ export function NotificationSettingsPanel() {
           <Form.Item name="onCoreCrash" label={tx('内核异常退出', 'Core Crash')} valuePropName="checked" style={{ marginBottom: 0 }}>
             <Switch />
           </Form.Item>
+          <Form.Item name="onNodeRenewal" label={tx('服务器续费', 'Server renewal')} valuePropName="checked" style={{ marginBottom: 0 }}>
+            <Switch />
+          </Form.Item>
+          <Form.Item name="onNodeQuota" label={tx('服务器月流量 80%/100%', 'Server monthly usage 80%/100%')} valuePropName="checked" style={{ marginBottom: 0 }}>
+            <Switch />
+          </Form.Item>
           <Form.Item name="onClientQuota" label={tx('客户端 80%/100% 流量', 'Client 80%/100% Quota')} valuePropName="checked" style={{ marginBottom: 0 }}>
             <Switch />
           </Form.Item>

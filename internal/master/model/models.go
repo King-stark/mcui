@@ -27,6 +27,15 @@ type Node struct {
 	NodeTokenHash   string `json:"-" gorm:"index:idx_nodes_node_token_hash_lookup;size:64"`
 	ConfigDirty     bool   `json:"configDirty" gorm:"default:false"`
 
+	// Excluded from monitor APIs, tunnel messages and WebSocket node snapshots.
+	AssetJSON     string `json:"-" gorm:"type:text"`
+	UsageMonth    string `json:"-" gorm:"size:7"`
+	UsageBaseline bool   `json:"-"`
+	MonthUp       int64  `json:"-"`
+	MonthDown     int64  `json:"-"`
+	RenewalNotice string `json:"-"`
+	QuotaNotice   string `json:"-"`
+
 	Online               bool    `json:"online" gorm:"-"`
 	LastSeenAt           int64   `json:"lastSeenAt"`
 	AgentVersion         string  `json:"agentVersion" gorm:"size:32"`
