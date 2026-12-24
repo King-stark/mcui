@@ -13,6 +13,46 @@ import (
 	"github.com/hurried9326/mcui/pkg/proto"
 )
 
+func (s *Server) handleListCloudflareCredentials(w http.ResponseWriter, _ *http.Request, _ *model.User) {
+	items, err := s.acmeSvc.CloudflareCredentials()
+	if err != nil {
+		writeJSON(w, 500, proto.APIEnvelope[any]{Msg: err.Error()})
+		return
+	}
+	writeJSON(w, 200, proto.APIEnvelope[[]service.CloudflareCredentialView]{Success: true, Obj: items})
+}
+
+func (s *Server) handleSaveCloudflareCredential(w http.ResponseWriter, r *http.Request, user *model.User) {
+	var input struct {
+		Name  string `json:"name"`
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input); err != nil {
+		writeJSON(w, 400, proto.APIEnvelope[any]{Msg: "invalid credential request"})
+		return
+	}
+	id := r.PathValue("id")
+	item, err := s.acmeSvc.SaveCloudflareCredential(id, input.Name, input.Token)
+	if err != nil {
+		s.auditSvc.Record(user.Username, s.clientIP(r), "cert.credential.save", id, "failed", false)
+		writeJSON(w, 400, proto.APIEnvelope[any]{Msg: err.Error()})
+		return
+	}
+	s.auditSvc.Record(user.Username, s.clientIP(r), "cert.credential.save", item.ID, r.Method, true)
+	writeJSON(w, 200, proto.APIEnvelope[service.CloudflareCredentialView]{Success: true, Obj: item})
+}
+
+func (s *Server) handleDeleteCloudflareCredential(w http.ResponseWriter, r *http.Request, user *model.User) {
+	id := r.PathValue("id")
+	err := s.acmeSvc.DeleteCloudflareCredential(id)
+	s.auditSvc.Record(user.Username, s.clientIP(r), "cert.credential.delete", id, "", err == nil)
+	if err != nil {
+		writeJSON(w, 400, proto.APIEnvelope[any]{Msg: err.Error()})
+		return
+	}
+	writeJSON(w, 200, proto.APIEnvelope[bool]{Success: true, Obj: true})
+}
+
 func (s *Server) handleACMEHTTPChallenge(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	value, ok := s.acmeSvc.ChallengeResponse(token)
@@ -43,6 +83,9 @@ func (s *Server) handleCreateManagedCertificate(w http.ResponseWriter, r *http.R
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
 	defer cancel()
 	item, err := s.acmeSvc.Create(ctx, input)
+	if input.DNSNodeID != 0 {
+		s.auditSvc.Record(user.Username, s.clientIP(r), "cert.dns", strings.Join(input.Domains, ","), fmt.Sprintf("node=%d addresses=%v certificate=%s", input.DNSNodeID, input.DNSAddresses, item.ID), item.ID != "")
+	}
 	if err != nil {
 		s.auditSvc.Record(user.Username, s.clientIP(r), "cert.create", strings.Join(input.Domains, ","), err.Error(), false)
 		writeJSON(w, http.StatusBadGateway, proto.APIEnvelope[service.ManagedCertificateView]{Msg: err.Error(), Obj: item})

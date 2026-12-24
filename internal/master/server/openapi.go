@@ -120,6 +120,7 @@ func buildOpenAPISpec() map[string]any {
 	}
 
 	idParam := pathParam("id", "integer", "Resource numeric ID")
+	credentialIDParam := pathParam("id", "string", "Cloudflare credential UUID")
 	certIDParam := pathParam("id", "string", "Managed certificate UUID")
 	coreTypeSchema := map[string]any{"type": "string", "enum": []string{"xray", "sing-box", "mita", "tsubasa"}}
 	coreTypeParam := pathParam("coreType", "string", "Proxy core type")
@@ -237,16 +238,24 @@ func buildOpenAPISpec() map[string]any {
 						"flowOverrides":   map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
 					},
 				},
+				"CloudflareCredentialRequest": map[string]any{
+					"type": "object", "required": []string{"name", "token"}, "properties": map[string]any{
+						"name": map[string]any{"type": "string", "maxLength": 64}, "token": map[string]any{"type": "string", "writeOnly": true},
+					},
+				},
 				"CertificateCreateRequest": map[string]any{
 					"type":     "object",
 					"required": []string{"domains", "challenge"},
 					"properties": map[string]any{
-						"domains":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-						"challenge":       map[string]any{"type": "string", "enum": []string{"dns-01", "http-01"}},
-						"cloudflareToken": map[string]any{"type": "string"},
-						"directory":       map[string]any{"type": "string", "enum": []string{"production", "staging"}},
-						"email":           map[string]any{"type": "string"},
-						"nodeIds":         map[string]any{"type": "array", "items": map[string]any{"type": "integer"}},
+						"domains":                map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+						"challenge":              map[string]any{"type": "string", "enum": []string{"dns-01", "http-01"}},
+						"cloudflareToken":        map[string]any{"type": "string", "writeOnly": true},
+						"cloudflareCredentialId": map[string]any{"type": "string", "description": "Saved credential instead of cloudflareToken (DNS-01)"},
+						"dnsNodeId":              map[string]any{"type": "integer", "description": "Opt in to creating DNS-only records for a single non-wildcard domain"},
+						"dnsAddresses":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Selected public IPs must match dnsNodeId"},
+						"directory":              map[string]any{"type": "string", "enum": []string{"production", "staging"}},
+						"email":                  map[string]any{"type": "string"},
+						"nodeIds":                map[string]any{"type": "array", "items": map[string]any{"type": "integer"}},
 					},
 				},
 				"ReorderIDsRequest": map[string]any{
@@ -357,6 +366,14 @@ func buildOpenAPISpec() map[string]any {
 			},
 			"/api/migration/3x-ui": map[string]any{
 				"post": makeOp(opOpts{summary: "Import inbounds and clients from a 3x-ui SQLite database", tag: "Backup", scope: "admin", multipart: "3x-ui `x-ui.db` (`file`), `nodeId`, and `coreType`"}),
+			},
+			"/api/cloudflare-credentials": map[string]any{
+				"get":  makeOp(opOpts{summary: "List credential IDs and names only", tag: "Certificates", scope: "admin"}),
+				"post": makeOp(opOpts{summary: "Save Cloudflare credential", tag: "Certificates", scope: "admin", bodyRef: "CloudflareCredentialRequest"}),
+			},
+			"/api/cloudflare-credentials/{id}": map[string]any{
+				"put":    makeOp(opOpts{summary: "Rotate Cloudflare credential", tag: "Certificates", scope: "admin", bodyRef: "CloudflareCredentialRequest", params: []map[string]any{credentialIDParam}}),
+				"delete": makeOp(opOpts{summary: "Delete unused Cloudflare credential", tag: "Certificates", scope: "admin", params: []map[string]any{credentialIDParam}}),
 			},
 			"/api/certificates": map[string]any{
 				"get":  makeOp(opOpts{summary: "List managed ACME certificates (domain & dual-stack IP)", tag: "Certificates", scope: "readonly"}),

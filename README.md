@@ -94,6 +94,7 @@ flowchart LR
   - 选择 `?format=surge`、`?format=loon` 或 `?format=qx` 可导出兼容节点列表（不含规则或策略组）。仅显式选择时生效，不改变原有自动识别。
 - **运维可观测性、备份迁移与生态安全加固**
   - **历史趋势与在线率**：内置轻量级 SQLite 时序聚合表，概览页展示 `24h / 7d / 30d` 流量趋势图（带 Y 轴刻度、空数据态、悬停高亮与浮动明细）、平均在线率以及 Top 节点 / Top 客户端排行（行内占比条与节点直达跳转）。
+  - **证书与快速解析**：在「证书管理」保存多组 Cloudflare API Token，申请 DNS-01 时按名称选择。可勾选下发节点的公网 IPv4 / IPv6，先为单个域名创建 DNS-only A / AAAA 记录，再签发并下发。默认不改地址记录，详见[证书管理与 ACME](docs/technical-reference.md#证书管理与-acme)。
   - **备份恢复与 `3x-ui` 迁移**：一键导出/恢复 `SQLite VACUUM INTO` + `ACME` 证书快照包（支持可选 AES-256-GCM 加密），支持定时自动备份至 S3（R2 / MinIO / AWS）、WebDAV 或 Telegram，以及上传 `x-ui.db` 一键导入入站与客户端。
   - **统一告警与 Telegram Bot**：支持 Telegram Bot、Webhook（HMAC-SHA256 签名）、Email（SMTP）推送节点离线恢复（可配冷静期避免闪断误报）、内核异常退出、客户端 80% / 100% 流量、REALITY 自动切换、证书临期/续期失败与异常登录告警；可选开启 Bot 交互命令（`/status`、`/traffic`、`/restart`、`/renew`、`/sub`）。
   - **账号、接口与双栈 IP 证书**：支持 2FA（TOTP RFC 6238）、**分作用域 API Token**（`admin` / `readonly` / `monitor`）、内置 **OpenAPI 3.0 文档**（`/api/openapi.json`）、纯 Go **LDAP / LDAPS** 目录用户定时同步、操作审计日志、自定义面板安全路径（`-base-path` / `MCUI_BASE_PATH` 或设置页配置），以及 **IPv4 + IPv6 双栈公网 IP 短期证书** 自动签发与续期。

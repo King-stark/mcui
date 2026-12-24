@@ -44,38 +44,44 @@ type ManagedCertificatePaths struct {
 }
 
 type ManagedCertificateView struct {
-	ID        string                             `json:"id"`
-	Domains   []string                           `json:"domains"`
-	Challenge string                             `json:"challenge"`
-	Directory string                             `json:"directory"`
-	Email     string                             `json:"email,omitempty"`
-	NodeIDs   []uint                             `json:"nodeIds"`
-	NodePaths map[string]ManagedCertificatePaths `json:"nodePaths"`
-	Status    string                             `json:"status"`
-	LastError string                             `json:"lastError,omitempty"`
-	NotAfter  int64                              `json:"notAfter"`
-	CreatedAt int64                              `json:"createdAt"`
-	UpdatedAt int64                              `json:"updatedAt"`
+	CloudflareCredentialID string                             `json:"cloudflareCredentialId,omitempty"`
+	ID                     string                             `json:"id"`
+	Domains                []string                           `json:"domains"`
+	Challenge              string                             `json:"challenge"`
+	Directory              string                             `json:"directory"`
+	Email                  string                             `json:"email,omitempty"`
+	NodeIDs                []uint                             `json:"nodeIds"`
+	NodePaths              map[string]ManagedCertificatePaths `json:"nodePaths"`
+	Status                 string                             `json:"status"`
+	LastError              string                             `json:"lastError,omitempty"`
+	NotAfter               int64                              `json:"notAfter"`
+	CreatedAt              int64                              `json:"createdAt"`
+	UpdatedAt              int64                              `json:"updatedAt"`
 }
 
 type CreateManagedCertificateRequest struct {
-	Domains         []string `json:"domains"`
-	Challenge       string   `json:"challenge"`
-	CloudflareToken string   `json:"cloudflareToken,omitempty"`
-	Directory       string   `json:"directory"`
-	Email           string   `json:"email,omitempty"`
-	NodeIDs         []uint   `json:"nodeIds"`
+	CloudflareCredentialID string   `json:"cloudflareCredentialId,omitempty"`
+	DNSNodeID              uint     `json:"dnsNodeId,omitempty"`
+	DNSAddresses           []string `json:"dnsAddresses,omitempty"`
+	Domains                []string `json:"domains"`
+	Challenge              string   `json:"challenge"`
+	CloudflareToken        string   `json:"cloudflareToken,omitempty"`
+	Directory              string   `json:"directory"`
+	Email                  string   `json:"email,omitempty"`
+	NodeIDs                []uint   `json:"nodeIds"`
 }
 
 type ACMEService struct {
-	db          *gorm.DB
-	tunnels     *tunnel.Manager
-	dataDir     string
-	issueMu     sync.Mutex
-	deployMu    sync.Mutex
-	challengeMu sync.RWMutex
-	challenges  map[string]string
-	eventHook   func(eventType, title, body string)
+	credentialMu sync.Mutex
+	dnsMu        sync.Mutex
+	db           *gorm.DB
+	tunnels      *tunnel.Manager
+	dataDir      string
+	issueMu      sync.Mutex
+	deployMu     sync.Mutex
+	challengeMu  sync.RWMutex
+	challenges   map[string]string
+	eventHook    func(eventType, title, body string)
 }
 
 func (s *ACMEService) SetEventHook(fn func(eventType, title, body string)) {
@@ -117,7 +123,7 @@ func certificateView(row model.ManagedCertificate) ManagedCertificateView {
 		paths = map[string]ManagedCertificatePaths{}
 	}
 	return ManagedCertificateView{
-		ID: row.ID, Domains: domains, Challenge: row.Challenge, Directory: row.DirectoryURL,
+		CloudflareCredentialID: row.CloudflareCredentialID, ID: row.ID, Domains: domains, Challenge: row.Challenge, Directory: row.DirectoryURL,
 		Email: row.Email, NodeIDs: nodeIDs, NodePaths: paths, Status: row.Status,
 		LastError: row.LastError, NotAfter: row.NotAfter, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
@@ -139,8 +145,13 @@ func (s *ACMEService) Create(ctx context.Context, req CreateManagedCertificateRe
 			}
 		}
 	}
-	if challenge == "dns-01" && strings.TrimSpace(req.CloudflareToken) == "" {
-		return ManagedCertificateView{}, errors.New("Cloudflare API token is required for DNS-01")
+	quickDNS := req.DNSNodeID != 0 || len(req.DNSAddresses) != 0
+	if challenge == "dns-01" {
+		if (strings.TrimSpace(req.CloudflareToken) == "") == (req.CloudflareCredentialID == "") {
+			return ManagedCertificateView{}, errors.New("provide either a saved Cloudflare credential or an API token for DNS-01")
+		}
+	} else if quickDNS || req.CloudflareCredentialID != "" {
+		return ManagedCertificateView{}, errors.New("Cloudflare credentials and quick DNS require DNS-01")
 	}
 	directory := strings.TrimSpace(req.Directory)
 	if directory == "" || directory == "production" {
@@ -163,20 +174,26 @@ func (s *ACMEService) Create(ctx context.Context, req CreateManagedCertificateRe
 	domainJSON, _ := json.Marshal(domains)
 	nodeJSON, _ := json.Marshal(uniqueNodeIDs(req.NodeIDs))
 	row := model.ManagedCertificate{
-		ID: id, Domains: string(domainJSON), Challenge: challenge, DirectoryURL: directory,
+		CloudflareCredentialID: req.CloudflareCredentialID, ID: id, Domains: string(domainJSON), Challenge: challenge, DirectoryURL: directory,
 		Email: strings.TrimSpace(req.Email), NodeIDs: string(nodeJSON), Status: "issuing",
 	}
 	dir := s.certDir(id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return ManagedCertificateView{}, err
 	}
-	if challenge == "dns-01" {
+	if challenge == "dns-01" && req.CloudflareCredentialID == "" {
 		if err := writeProtectedFile(filepath.Join(dir, "cloudflare-token"), []byte(strings.TrimSpace(req.CloudflareToken))); err != nil {
 			_ = os.RemoveAll(dir)
 			return ManagedCertificateView{}, err
 		}
 	}
-	if err := s.db.Create(&row).Error; err != nil {
+	if quickDNS {
+		if err := s.publishNodeDNS(ctx, domains, req); err != nil {
+			_ = os.RemoveAll(dir)
+			return ManagedCertificateView{}, err
+		}
+	}
+	if err := s.insertCertificate(&row); err != nil {
 		_ = os.RemoveAll(dir)
 		return ManagedCertificateView{}, err
 	}
@@ -320,11 +337,11 @@ func (s *ACMEService) obtainAndStore(ctx context.Context, row *model.ManagedCert
 	targetNodeIDs = uniqueNodeIDs(targetNodeIDs)
 	var cloudflare *cloudflareDNS
 	if row.Challenge == "dns-01" {
-		token, err := os.ReadFile(filepath.Join(s.certDir(row.ID), "cloudflare-token"))
+		token, err := s.certificateToken(row)
 		if err != nil {
 			return fmt.Errorf("read Cloudflare token: %w", err)
 		}
-		cloudflare = &cloudflareDNS{token: strings.TrimSpace(string(token)), client: &http.Client{Timeout: 20 * time.Second}}
+		cloudflare = newCloudflareDNS(token)
 	}
 	for _, authzURL := range order.AuthzURLs {
 		authz, err := client.GetAuthorization(ctx, authzURL)
@@ -823,15 +840,12 @@ func (d *cloudflareDNS) createTXT(ctx context.Context, domain, value string) (st
 		Result  struct {
 			ID string `json:"id"`
 		} `json:"result"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
 	}
 	if err := d.request(ctx, http.MethodPost, "zones/"+url.PathEscape(zoneID)+"/dns_records", body, &response); err != nil {
 		return "", "", err
 	}
 	if !response.Success || response.Result.ID == "" {
-		return "", "", fmt.Errorf("Cloudflare could not create TXT record: %s", cloudflareErrors(response.Errors))
+		return "", "", errors.New("Cloudflare could not create TXT record")
 	}
 	return response.Result.ID, name, nil
 }
@@ -912,14 +926,4 @@ func (d *cloudflareDNS) request(ctx context.Context, method, endpoint string, bo
 		}
 	}
 	return nil
-}
-
-func cloudflareErrors(items []struct {
-	Message string `json:"message"`
-}) string {
-	var out []string
-	for _, item := range items {
-		out = append(out, item.Message)
-	}
-	return strings.Join(out, "; ")
 }

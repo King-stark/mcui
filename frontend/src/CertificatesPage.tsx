@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Collapse,
   Form,
   Input,
@@ -21,7 +22,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest, type ManagedCertificate, type NodeItem } from './api';
 import { useI18n, type TxFn } from './i18n';
 
+interface Credential { id: string; name: string }
+interface CredentialValues { name: string; token: string }
+
 interface CreateValues {
+  cloudflareCredentialId?: string;
+  dnsNodeId?: number;
+  dnsAddresses?: string[];
   domains: string;
   challenge: 'dns-01' | 'http-01';
   cloudflareToken?: string;
@@ -55,6 +62,13 @@ export default function CertificatesPage() {
   const [deploying, setDeploying] = useState<ManagedCertificate | null>(null);
   const [deployNodeIds, setDeployNodeIds] = useState<number[]>([]);
   const [form] = Form.useForm<CreateValues>();
+  const [credentialForm] = Form.useForm<CredentialValues>();
+  const [credentialOpen, setCredentialOpen] = useState(false);
+  const [editing, setEditing] = useState<Credential | null>(null);
+  const [saving, setSaving] = useState(false);
+  const credentialId = Form.useWatch('cloudflareCredentialId', form);
+  const deployIds = Form.useWatch('nodeIds', form) ?? [];
+  const dnsNodeId = Form.useWatch('dnsNodeId', form);
   const challenge = Form.useWatch('challenge', form) ?? 'dns-01';
 
   const { data: certificates = [], isLoading } = useQuery({
@@ -66,6 +80,41 @@ export default function CertificatesPage() {
     queryKey: ['nodes'],
     queryFn: () => apiRequest<NodeItem[]>('/api/nodes'),
   });
+  const credentialPath = '/api/cloudflare-credentials';
+  const { data: credentials = [], isError: credentialsFailed } = useQuery({
+    queryKey: ['cloudflare-credentials'],
+    queryFn: () => apiRequest<Credential[]>(credentialPath),
+  });
+  const refreshCredentials = () => qc.invalidateQueries({ queryKey: ['cloudflare-credentials'] });
+  const saveCredential = async ({ name, token }: CredentialValues) => {
+    setSaving(true);
+    try {
+      const item = await apiRequest<Credential>(editing ? `${credentialPath}/${editing.id}` : credentialPath, {
+        method: editing ? 'PUT' : 'POST', body: JSON.stringify({ name, token }),
+      });
+      await refreshCredentials();
+      if (createOpen) form.setFieldsValue({ cloudflareCredentialId: item.id, cloudflareToken: undefined });
+      credentialForm.resetFields();
+      setEditing(null);
+      setCredentialOpen(false);
+      message.success(tx('凭据已保存', 'Credential saved'));
+    } catch (error) {
+      message.error((error as Error).message);
+    } finally { setSaving(false); }
+  };
+  const deleteCredential = useMutation({
+    mutationFn: (id: string) => apiRequest<boolean>(`${credentialPath}/${id}`, { method: 'DELETE' }),
+    onSuccess: (_, id) => {
+      if (id === credentialId) form.setFieldValue('cloudflareCredentialId', undefined);
+      refreshCredentials();
+      message.success(tx('凭据已删除', 'Credential deleted'));
+    },
+    onError: (error: Error) => message.error(error.message),
+  });
+  const dnsNode = nodes.find((node) => node.id === dnsNodeId);
+  const addressOptions = [dnsNode?.publicIpv4, dnsNode?.publicIpv6].flatMap((ip, index) =>
+    ip ? [{ value: ip, label: `${index ? 'AAAA' : 'A'} → ${ip}` }] : [],
+  );
   const nodeOptions = useMemo(
     () =>
       nodes.map((node) => ({
@@ -81,15 +130,22 @@ export default function CertificatesPage() {
       apiRequest<ManagedCertificate>('/api/certificates', {
         method: 'POST',
         body: JSON.stringify({
-          ...values,
+          challenge: values.challenge, directory: values.directory, email: values.email, nodeIds: values.nodeIds,
+          ...(values.challenge === 'dns-01' && {
+            cloudflareCredentialId: values.cloudflareCredentialId,
+            cloudflareToken: values.cloudflareCredentialId ? undefined : values.cloudflareToken,
+            dnsNodeId: values.dnsNodeId,
+            dnsAddresses: values.dnsNodeId ? values.dnsAddresses : undefined,
+          }),
           domains: values.domains.split(/[\s,;]+/).map((domain) => domain.trim()).filter(Boolean),
         }),
       }),
-    onSuccess: () => {
+    onSuccess: (item) => {
       setCreateOpen(false);
       form.resetFields();
       refresh();
-      message.success(tx('证书已签发并完成节点下发', 'Certificate issued and deployed'));
+      if (item.lastError) message.warning(`${tx('已签发，下发有异常', 'Issued with deployment warnings')}: ${item.lastError}`);
+      else message.success(tx('证书已签发', 'Certificate issued'));
     },
     onError: (error: Error) => {
       refresh();
@@ -182,7 +238,12 @@ export default function CertificatesPage() {
       dataIndex: 'challenge',
       key: 'challenge',
       width: 100,
-      render: (value: string) => <Tag style={{ marginInlineEnd: 0 }}>{value.toUpperCase()}</Tag>,
+      render: (value: string, item: ManagedCertificate) => (
+        <Space orientation="vertical" size={2}>
+          <Tag style={{ marginInlineEnd: 0 }}>{value.toUpperCase()}</Tag>
+          {credentials.find((entry) => entry.id === item.cloudflareCredentialId)?.name}
+        </Space>
+      ),
     },
     {
       title: tx('已下发节点', 'Deployed Nodes'),
@@ -261,11 +322,11 @@ export default function CertificatesPage() {
           </Typography.Text>
         </div>
         <div className="mcui-filter-bar">
+          <Button onClick={() => setCredentialOpen(true)}>{tx('Cloudflare 凭据', 'Cloudflare credentials')}</Button>
           <Button
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
-              form.setFieldsValue({ challenge: 'dns-01', directory: 'production', nodeIds: [] });
               setCreateOpen(true);
             }}
           >
@@ -340,7 +401,7 @@ export default function CertificatesPage() {
         title={tx('申请 ACME 证书', 'Issue ACME Certificate')}
         open={createOpen}
         confirmLoading={createMutation.isPending}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={() => { if (!createMutation.isPending) { form.resetFields(); setCreateOpen(false); } }}
         onOk={() => form.submit()}
         okText={tx('申请并下发', 'Issue & Deploy')}
         width={720}
@@ -349,6 +410,7 @@ export default function CertificatesPage() {
           form={form}
           layout="vertical"
           initialValues={{ challenge: 'dns-01', directory: 'production', nodeIds: [] }}
+          disabled={createMutation.isPending}
           onFinish={(values) => createMutation.mutate(values)}
         >
           <Form.Item
@@ -387,14 +449,21 @@ export default function CertificatesPage() {
             </Form.Item>
           </div>
           {challenge === 'dns-01' && (
-            <Form.Item
-              name="cloudflareToken"
-              label="Cloudflare API Token"
-              rules={[{ required: true, whitespace: true, message: tx('请输入 Cloudflare Token', 'Cloudflare API Token is required') }]}
-              extra={tx('Token 仅在 Master 本地以受限权限保存，用于自动续期。', 'Token is stored locally on Master with restricted permissions for auto-renewal.')}
-            >
-              <Input.Password autoComplete="new-password" placeholder="Cloudflare API Token" />
-            </Form.Item>
+            <>
+              <Form.Item name="cloudflareCredentialId" preserve={false}
+                label={tx('Cloudflare 凭据', 'Cloudflare credential')}
+                extra={<Button type="link" size="small" onClick={() => setCredentialOpen(true)}>{tx('新增或管理凭据', 'Add or manage credentials')}</Button>}>
+                <Select allowClear placeholder={tx('手动输入（仅此证书）', 'Manual token for this certificate only')}
+                  options={credentials.map(({ id, name }) => ({ value: id, label: name }))} />
+              </Form.Item>
+              {!credentialId && (
+                <Form.Item name="cloudflareToken" preserve={false} label="Cloudflare API Token"
+                  rules={[{ required: true, whitespace: true }]}
+                  extra={tx('此 Token 仅随本证书保存，用于续期。', 'Stored only with this certificate for renewals.')}>
+                  <Input.Password autoComplete="new-password" />
+                </Form.Item>
+              )}
+            </>
           )}
           <Form.Item name="email" label={tx('ACME 账户联系邮箱（可选）', 'ACME Account Email (optional)')}>
             <Input type="email" placeholder="admin@example.com" />
@@ -404,7 +473,66 @@ export default function CertificatesPage() {
             label={tx('下发到节点', 'Deploy to Nodes')}
             extra={tx('节点可离线；上线并下发后才可以在该节点入站里选择此证书。', 'Nodes may be offline; once online and deployed, this certificate becomes selectable in inbounds.')}
           >
-            <Select mode="multiple" options={nodeOptions} placeholder={tx('选择需要部署证书的节点', 'Select nodes for deployment')} />
+            <Select mode="multiple" options={nodeOptions} onChange={(ids: number[]) => {
+              if (dnsNodeId && !ids.includes(dnsNodeId)) form.setFieldsValue({ dnsNodeId: undefined, dnsAddresses: [] });
+            }} placeholder={tx('选择需要部署证书的节点', 'Select nodes for deployment')} />
+          </Form.Item>
+          {challenge === 'dns-01' && (
+            <>
+              <Form.Item name="dnsNodeId" preserve={false} label={tx('快速解析（可选）', 'Quick DNS (optional)')}
+                extra={tx('从下发节点中选择一个，留空则只做 TXT 验证。', 'Choose one deployment node, or leave empty for TXT validation only.')}>
+                <Select allowClear placeholder={tx('不创建地址记录', 'Do not create address records')}
+                  onChange={() => form.setFieldValue('dnsAddresses', [])}
+                  options={nodes.filter((n) => deployIds.includes(n.id)).map((n) => ({
+                    label: `${n.name} · ${[n.publicIpv4, n.publicIpv6].filter(Boolean).join(' / ') || tx('无公网 IP', 'No public IP')}`,
+                    value: n.id, disabled: !n.enabled || !(n.publicIpv4 || n.publicIpv6),
+                  }))} />
+              </Form.Item>
+              {dnsNodeId && (
+                <>
+                  <Form.Item name="dnsAddresses" preserve={false} rules={[{ required: true, type: 'array', min: 1,
+                    message: tx('请选择节点公网 IP', 'Select a public IP') }]}>
+                    <Checkbox.Group options={addressOptions} style={{ overflowWrap: 'anywhere' }} />
+                  </Form.Item>
+                  <Alert type="warning" showIcon title={tx('仅支持一个非泛域名，请核对公网 IP。', 'Verify the IPs. Use a single non-wildcard domain.')}
+                    description={tx('先创建 DNS-only 记录，不覆盖冲突记录。测试环境也会写入真实 DNS；即使签发失败，已建记录仍会保留。', 'Creates DNS-only records first without overwriting conflicts. Even staging writes live DNS. Records persist if issuance fails.')} />
+                </>
+              )}
+            </>
+          )}
+        </Form>
+      </Modal>
+
+      <Modal title={tx('Cloudflare 凭据', 'Cloudflare credentials')} open={credentialOpen}
+        confirmLoading={saving} onOk={() => credentialForm.submit()}
+        okText={editing ? tx('替换 Token', 'Replace token') : tx('新增凭据', 'Save credential')}
+        onCancel={() => {
+          if (saving) return;
+          credentialForm.resetFields(); setEditing(null); setCredentialOpen(false);
+        }}>
+        <Space orientation="vertical" style={{ width: '100%', marginBottom: 16 }}>
+          {credentialsFailed && <Alert type="error" title={tx('凭据列表加载失败', 'Failed to load credentials')} />}
+          {credentials.map((entry) => {
+            const count = certificates.filter((item) => item.cloudflareCredentialId === entry.id).length;
+            return <Space key={entry.id} wrap style={{ overflowWrap: 'anywhere' }}>
+              <strong>{entry.name}</strong><Tag>{tx(`${count} 张证书`, `${count} certificates`)}</Tag>
+              <Button size="small" disabled={saving} onClick={() => {
+                setEditing(entry); credentialForm.resetFields(); credentialForm.setFieldValue('name', entry.name);
+              }}>{tx('更新', 'Rotate')}</Button>
+              <Popconfirm title={tx('删除此凭据？', 'Delete this credential?')} onConfirm={() => deleteCredential.mutate(entry.id)}>
+                <Button size="small" danger disabled={!!count || saving || !!editing}>{tx('删除', 'Delete')}</Button>
+              </Popconfirm>
+            </Space>;
+          })}
+          {editing && <Alert type="warning" title={tx(`将替换 ${editing.name} 的 Token，影响所有关联证书的续期。`, `Replacing ${editing.name} affects all associated renewals.`)} />}
+        </Space>
+        <Form form={credentialForm} layout="vertical" onFinish={saveCredential} disabled={saving}>
+          <Form.Item name="name" label={tx('凭据名称', 'Credential name')} rules={[{ required: true, whitespace: true }]}>
+            <Input maxLength={64} placeholder="example.com" />
+          </Form.Item>
+          <Form.Item name="token" label="Cloudflare API Token" rules={[{ required: true, whitespace: true }]}
+            extra={tx('仅保存在主控受限文件中，不回显。请仅授权所需区域的 Zone Read 和 DNS Edit。', 'Stored in a restricted file on Master, never displayed. Grant Zone Read and DNS Edit only for the required zones.')}>
+            <Input.Password autoComplete="new-password" />
           </Form.Item>
         </Form>
       </Modal>

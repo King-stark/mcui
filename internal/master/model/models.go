@@ -172,18 +172,19 @@ type NodeSingboxConfig struct {
 // credentials, certificate private keys, and issued certificate material live
 // in a mode-0700 directory under the Master data directory.
 type ManagedCertificate struct {
-	ID           string `json:"id" gorm:"primaryKey;size:36"`
-	Domains      string `json:"domains" gorm:"type:text;not null"`
-	Challenge    string `json:"challenge" gorm:"size:16;not null"`
-	DirectoryURL string `json:"directoryUrl" gorm:"size:255;not null"`
-	Email        string `json:"email" gorm:"size:255"`
-	NodeIDs      string `json:"-" gorm:"type:text"`
-	NodePaths    string `json:"-" gorm:"type:text"`
-	Status       string `json:"status" gorm:"size:24;not null;default:'pending'"`
-	LastError    string `json:"lastError,omitempty" gorm:"type:text"`
-	NotAfter     int64  `json:"notAfter"`
-	UpdatedAt    int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
-	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	CloudflareCredentialID string `json:"-" gorm:"size:36;index"`
+	ID                     string `json:"id" gorm:"primaryKey;size:36"`
+	Domains                string `json:"domains" gorm:"type:text;not null"`
+	Challenge              string `json:"challenge" gorm:"size:16;not null"`
+	DirectoryURL           string `json:"directoryUrl" gorm:"size:255;not null"`
+	Email                  string `json:"email" gorm:"size:255"`
+	NodeIDs                string `json:"-" gorm:"type:text"`
+	NodePaths              string `json:"-" gorm:"type:text"`
+	Status                 string `json:"status" gorm:"size:24;not null;default:'pending'"`
+	LastError              string `json:"lastError,omitempty" gorm:"type:text"`
+	NotAfter               int64  `json:"notAfter"`
+	UpdatedAt              int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	CreatedAt              int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
 }
 
 // TrafficStat stores hourly aggregated traffic deltas per node or client.

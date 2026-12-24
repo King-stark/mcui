@@ -82,6 +82,7 @@ export interface AgentUpdateSettings {
 }
 
 export interface ManagedCertificate {
+  cloudflareCredentialId?: string;
   id: string;
   domains: string[];
   challenge: 'dns-01' | 'http-01';
