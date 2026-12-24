@@ -100,19 +100,20 @@ func RecordTraffic(tx *gorm.DB, nowMs int64, nodeID uint, nodeUp, nodeDown int64
 
 // RecordUptimeSample records one heartbeat sample for every enabled node in the current UTC hour.
 func (s *StatsService) RecordUptimeSample(now time.Time, onlineNodeIDs map[uint]bool) error {
-	var nodeIDs []uint
-	if err := s.db.Model(&model.Node{}).Where("enabled = ?", true).Pluck("id", &nodeIDs).Error; err != nil {
-		return err
-	}
-	if len(nodeIDs) == 0 {
-		return nil
-	}
 	bucket := truncateHourMs(now.UTC().UnixMilli())
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		for _, nid := range nodeIDs {
+		var nodes []model.Node
+		if err := tx.Select("id", "cpu_percent", "mem_used", "mem_total", "disk_used", "disk_total", "net_up_rate", "net_down_rate", "last_seen_at").Where("enabled = ?", true).Find(&nodes).Error; err != nil {
+			return err
+		}
+		for _, node := range nodes {
+			nid := node.ID
 			onlineInc := 0
 			if onlineNodeIDs[nid] {
 				onlineInc = 1
+				if err := recordPerformance(tx, node, now); err != nil {
+					return err
+				}
 			}
 			row := model.NodeUptimeStat{
 				BucketStart:   bucket,

@@ -439,6 +439,9 @@ func (s *Server) StartBackgroundLoop(ctx context.Context) {
 				return
 			case <-renewTicker.C:
 				s.acmeSvc.RenewDue(ctx)
+				if err := s.statsSvc.PrunePerformance(time.Now()); err != nil {
+					slog.Error("prune performance history", "err", err)
+				}
 				_ = s.statsSvc.PruneOldStats(90)
 				s.auditSvc.PruneOldLogs(90)
 			}
@@ -645,6 +648,8 @@ func (s *Server) Handler() http.Handler {
 	// Nodes & Remote Core Lifecycle
 	mux.HandleFunc("GET /api/nodes", s.requireScope(service.TokenScopeMonitor, s.handleListNodes))
 	mux.HandleFunc("POST /api/nodes", s.requireAdmin(s.handleCreateNode))
+	mux.HandleFunc("GET /api/nodes/{id}/performance", s.requireScope(service.TokenScopeMonitor, s.handleNodePerformance))
+	mux.HandleFunc("PUT /api/settings/performance", s.requireAdmin(s.handleSetPerformanceRetention))
 	mux.HandleFunc("GET /api/nodes/{id}", s.requireScope(service.TokenScopeMonitor, s.handleGetNode))
 	mux.HandleFunc("PUT /api/nodes/{id}", s.requireAdmin(s.handleUpdateNode))
 	mux.HandleFunc("PATCH /api/nodes/{id}/agent-service", s.requireAdmin(s.handleSetNodeAgentService))

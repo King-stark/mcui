@@ -418,6 +418,12 @@ func buildOpenAPISpec() map[string]any {
 				"put":    makeOp(opOpts{summary: "Partially update node metadata (omitted fields are preserved)", tag: "Nodes", scope: "admin", bodyRef: "NodeInput", params: []map[string]any{idParam}, extraStatus: map[string]any{"409": map[string]any{"description": "expectedAgentService conflict; obj contains the latest node when available"}}}),
 				"delete": makeOp(opOpts{summary: "Delete node", tag: "Nodes", scope: "admin", params: []map[string]any{idParam}}),
 			},
+			"/api/nodes/{id}/performance": map[string]any{
+				"get": makeOp(opOpts{summary: "Performance history with sample counts and null gaps", tag: "Monitoring", scope: "monitor", params: []map[string]any{idParam, queryParam("range", "string", "24h, 7d or 30d")}}),
+			},
+			"/api/settings/performance": map[string]any{
+				"put": makeOp(opOpts{summary: "Set global performance history retentionDays (1–365)", tag: "Settings", scope: "admin", hasBody: true}),
+			},
 			"/api/nodes/{id}/agent-service": map[string]any{
 				"patch": makeOp(opOpts{summary: "Atomically update node Agent service name with optional CAS guard", tag: "Nodes", scope: "admin", bodyRef: "NodeAgentServiceInput", params: []map[string]any{idParam}, extraStatus: map[string]any{"409": map[string]any{"description": "Concurrent agentService modification; obj contains the latest node when available"}}}),
 			},

@@ -444,6 +444,7 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 		certs          []model.ManagedCertificate
 		trafficStats   []model.TrafficStat
 		uptimeStats    []model.NodeUptimeStat
+		performance    []model.NodePerformance
 		hostRules      []model.InboundHostRule
 		realityWatches []model.RealityWatch
 		apiTokens      []model.APIToken
@@ -459,7 +460,7 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 	for _, rows := range []any{
 		&subGroups, &subTemplates, &subRemotes, &subProfiles, &nodes, &nodeCores, &inbounds,
 		&clients, &clientInbounds, &settings, &xrayCfgs, &singboxCfgs, &certs,
-		&trafficStats, &uptimeStats, &hostRules, &realityWatches, &apiTokens,
+		&trafficStats, &uptimeStats, &performance, &hostRules, &realityWatches, &apiTokens,
 		&auditLogs, &subLogs,
 	} {
 		if snapDB.Migrator().HasTable(rows) {
@@ -490,6 +491,7 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 			&model.User{},
 			&model.TrafficStat{},
 			&model.NodeUptimeStat{},
+			&model.NodePerformance{},
 			&model.AuditLog{},
 			&model.SubAccessLog{},
 		}
@@ -576,6 +578,11 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 		}
 		if len(trafficStats) > 0 {
 			if err := tx.CreateInBatches(&trafficStats, 200).Error; err != nil {
+				return err
+			}
+		}
+		if len(performance) > 0 {
+			if err := tx.CreateInBatches(&performance, 200).Error; err != nil {
 				return err
 			}
 		}

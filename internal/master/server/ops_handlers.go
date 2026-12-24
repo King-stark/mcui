@@ -14,6 +14,42 @@ import (
 	"github.com/hurried9326/mcui/pkg/proto"
 )
 
+func (s *Server) handleNodePerformance(w http.ResponseWriter, r *http.Request, _ *model.User) {
+	id, ok := parseUintParam(w, r, "id")
+	if !ok {
+		return
+	}
+	period := r.URL.Query().Get("range")
+	switch period {
+	case "", "24h", "7d", "30d":
+	default:
+		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: "range must be 24h, 7d or 30d"})
+		return
+	}
+	result, err := s.statsSvc.Performance(id, period, time.Now())
+	if err != nil {
+		writeGormErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[*service.PerformanceHistory]{Success: true, Obj: result})
+}
+
+func (s *Server) handleSetPerformanceRetention(w http.ResponseWriter, r *http.Request, user *model.User) {
+	var cfg struct {
+		RetentionDays int `json:"retentionDays"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil || cfg.RetentionDays < 1 || cfg.RetentionDays > 365 {
+		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: "retentionDays must be 1–365"})
+		return
+	}
+	if err := s.statsSvc.SetPerformanceRetention(cfg.RetentionDays); err != nil {
+		writeGormErr(w, err)
+		return
+	}
+	s.auditSvc.Record(user.Username, s.clientIP(r), "settings.performance", "all nodes", fmt.Sprintf("days=%d", cfg.RetentionDays), true)
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[int]{Success: true, Obj: cfg.RetentionDays})
+}
+
 func (s *Server) handleOverviewTasks(w http.ResponseWriter, _ *http.Request, _ *model.User) {
 	tasks, err := s.statsSvc.OverviewTasks(time.Now(), s.tunnels.IsOnline, s.notifySvc.GetNodeOfflineGraceDuration())
 	if err != nil {

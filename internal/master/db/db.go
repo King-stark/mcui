@@ -50,6 +50,7 @@ func Open(dbPath string) (*gorm.DB, error) {
 		&model.NodeSingboxConfig{},
 		&model.ManagedCertificate{},
 		&model.TrafficStat{},
+		&model.NodePerformance{},
 		&model.NodeUptimeStat{},
 		&model.AuditLog{},
 		&model.SubAccessLog{},

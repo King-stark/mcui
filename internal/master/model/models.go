@@ -197,6 +197,20 @@ type TrafficStat struct {
 	Down        int64  `json:"down" gorm:"default:0"`
 }
 
+// NodePerformance stores hourly sums, not means. Larger windows combine sample counts.
+type NodePerformance struct {
+	NodeID        uint  `gorm:"primaryKey;autoIncrement:false"`
+	BucketStart   int64 `gorm:"primaryKey;autoIncrement:false;index"`
+	Samples       int
+	CPU           float64
+	Memory        float64
+	MemorySamples int
+	Disk          float64
+	DiskSamples   int
+	Upload        float64
+	Download      float64
+}
+
 // NodeUptimeStat stores hourly online/total heartbeat sample counts per node.
 type NodeUptimeStat struct {
 	ID            uint  `json:"id" gorm:"primaryKey;autoIncrement"`

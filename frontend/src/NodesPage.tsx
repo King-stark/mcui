@@ -34,6 +34,7 @@ import {
   SyncOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import NodePerformance from './NodePerformance';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ApiError,
@@ -1109,6 +1110,8 @@ export default function NodesPage() {
               <Descriptions.Item label={tx('累计上行', 'Total Upload')}>{formatBytes(activeNode.netUpTotal)}</Descriptions.Item>
               <Descriptions.Item label={tx('累计下行', 'Total Download')}>{formatBytes(activeNode.netDownTotal)}</Descriptions.Item>
             </Descriptions>
+
+            <NodePerformance key={activeNode.id} nodeId={activeNode.id} />
 
             {activeNode.agentUpdateState === 'failed' && activeNode.agentUpdateError && (
               <Alert type="error" showIcon title={tx(`Agent 更新失败: ${activeNode.agentUpdateError}`, `Agent update failed: ${activeNode.agentUpdateError}`)} />
