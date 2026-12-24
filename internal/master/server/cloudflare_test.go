@@ -42,6 +42,12 @@ func TestCloudflareCredentialAccess(t *testing.T) {
 		call(method, target, input, token.Obj.Plaintext, 403)
 	}
 	call("DELETE", entry, "", admin, 200)
+	for _, target := range []string{path, "/api/certificates"} {
+		var empty proto.APIEnvelope[[]json.RawMessage]
+		if err := json.Unmarshal(call("GET", target, "", admin, 200), &empty); err != nil || empty.Obj == nil || len(empty.Obj) != 0 {
+			t.Fatalf("%s should return an empty array", target)
+		}
+	}
 	var logs []model.AuditLog
 	if err := db.Where("action LIKE ?", "cert.credential.%").Find(&logs).Error; err != nil || len(logs) < 3 {
 		t.Fatal("missing audit logs", err)

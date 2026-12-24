@@ -19,7 +19,7 @@ func (s *Server) handleListCloudflareCredentials(w http.ResponseWriter, _ *http.
 		writeJSON(w, 500, proto.APIEnvelope[any]{Msg: err.Error()})
 		return
 	}
-	writeJSON(w, 200, proto.APIEnvelope[[]service.CloudflareCredentialView]{Success: true, Obj: items})
+	writeJSON(w, 200, proto.APIEnvelope[*[]service.CloudflareCredentialView]{Success: true, Obj: &items})
 }
 
 func (s *Server) handleSaveCloudflareCredential(w http.ResponseWriter, r *http.Request, user *model.User) {
@@ -71,7 +71,7 @@ func (s *Server) handleListManagedCertificates(w http.ResponseWriter, _ *http.Re
 		writeJSON(w, http.StatusInternalServerError, proto.APIEnvelope[any]{Msg: err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, proto.APIEnvelope[[]service.ManagedCertificateView]{Success: true, Obj: items})
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[*[]service.ManagedCertificateView]{Success: true, Obj: &items})
 }
 
 func (s *Server) handleCreateManagedCertificate(w http.ResponseWriter, r *http.Request, user *model.User) {
