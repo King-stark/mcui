@@ -164,4 +164,13 @@ func TestAssetAlertsAndThresholds(t *testing.T) {
 	if seen["node_quota"] != 3 || seen["node_renewal"] != 2 {
 		t.Fatal("missing escalation", seen)
 	}
+	// Changing the accounting direction must not reuse the previous direction's marker.
+	if err := NewNodeService(db, nil, nil).SaveNodeAsset(n.ID, NodeAsset{MonthlyBytes: 100, Direction: "upload"}); err != nil {
+		t.Fatal(err)
+	}
+	sweep(now.AddDate(0, 0, 7))
+	sweep(now.AddDate(0, 0, 7))
+	if seen["node_quota"] != 4 {
+		t.Fatal("direction change was not accounted for", seen)
+	}
 }

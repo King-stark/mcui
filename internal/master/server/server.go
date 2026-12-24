@@ -1158,7 +1158,7 @@ func (s *Server) handleListNodes(w http.ResponseWriter, _ *http.Request, _ *mode
 		writeJSON(w, http.StatusInternalServerError, proto.APIEnvelope[any]{Msg: err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, proto.APIEnvelope[[]model.Node]{Success: true, Obj: nodes})
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[*[]model.Node]{Success: true, Obj: &nodes})
 }
 
 func (s *Server) handleCreateNode(w http.ResponseWriter, r *http.Request, user *model.User) {

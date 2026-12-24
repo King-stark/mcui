@@ -202,7 +202,7 @@ func assetTasks(n model.Node, now time.Time) ([]OverviewTask, error) {
 		}
 	}
 	if limit := v.MonthlyBytes; limit > 0 && v.Used >= limit-limit/5 {
-		tasks = append(tasks, OverviewTask{ID: id, Name: n.Name, Kind: "nodeQuota", Used: v.Used, Limit: limit, Urgent: v.Used >= limit})
+		tasks = append(tasks, OverviewTask{ID: id, Name: n.Name, Kind: "nodeQuota", Direction: v.Direction, Used: v.Used, Limit: limit, Urgent: v.Used >= limit})
 	}
 	return tasks, nil
 }

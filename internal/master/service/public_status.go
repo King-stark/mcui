@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -155,6 +156,7 @@ func (s *StatsService) PublicStatusRows(cfg StatusSettings, online func(uint) bo
 	for _, node := range nodes {
 		byID[node.ID] = node
 	}
+	now := time.Now()
 	rows := make([]PublicStatusRow, 0, len(nodes))
 	for _, entry := range cfg.Nodes {
 		n, ok := byID[entry.NodeID]
@@ -162,7 +164,7 @@ func (s *StatsService) PublicStatusRows(cfg StatusSettings, online func(uint) bo
 			continue
 		}
 		row := PublicStatusRow{Alias: entry.Alias, Online: online(n.ID)}
-		if row.Online && n.LastSeenAt > 0 {
+		if row.Online && freshNodeMetrics(n.LastSeenAt, now) {
 			if cfg.CPU {
 				row.CPU = &n.CPUPercent
 			}

@@ -75,13 +75,13 @@ func (s *NotifyService) checkAssetAlerts(ctx context.Context, now time.Time) err
 					threshold = 100
 				}
 				field = "quota_notice"
-				key = fmt.Sprintf("%s:%d:%d", node.UsageMonth, task.Limit, threshold)
+				key = fmt.Sprintf("%s:%s:%d:%d", node.UsageMonth, task.Direction, task.Limit, threshold)
 				if node.QuotaNotice == key {
 					continue
 				}
 				event = "node_quota"
 				title = fmt.Sprintf("服务器月流量达到 %d%%", threshold)
-				body = fmt.Sprintf("%s · %s UTC · %.2f / %.2f GiB", node.Name, node.UsageMonth, float64(task.Used)/(1<<30), float64(task.Limit)/(1<<30))
+				body = fmt.Sprintf("%s · %s UTC · %s · %.2f / %.2f GiB", node.Name, node.UsageMonth, task.Direction, float64(task.Used)/(1<<30), float64(task.Limit)/(1<<30))
 			default:
 				continue
 			}

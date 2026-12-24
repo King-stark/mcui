@@ -63,10 +63,14 @@ func performanceCutoff(now time.Time, days int) int64 {
 	return truncateHourMs(now.UnixMilli()) - int64(days*24-1)*hourMillis
 }
 
+func freshNodeMetrics(lastSeen int64, now time.Time) bool {
+	return lastSeen > 0 && lastSeen >= now.Add(-90*time.Second).UnixMilli() && lastSeen <= now.UnixMilli()
+}
+
 // Called inside the existing minute sample transaction for online nodes.
 // Keep independent denominators for missing RAM/disk totals.
 func recordPerformance(tx *gorm.DB, node model.Node, now time.Time) error {
-	if node.LastSeenAt <= 0 || node.LastSeenAt < now.Add(-90*time.Second).UnixMilli() || node.LastSeenAt > now.UnixMilli() {
+	if !freshNodeMetrics(node.LastSeenAt, now) {
 		return nil
 	}
 	row := model.NodePerformance{NodeID: node.ID, BucketStart: truncateHourMs(now.UnixMilli()), Samples: 1, CPU: node.CPUPercent, Upload: float64(node.NetUpRate), Download: float64(node.NetDownRate)}

@@ -1,13 +1,15 @@
 package service
 
 import (
-	"github.com/hurried9326/mcui/internal/master/model"
 	"testing"
+	"time"
+
+	"github.com/hurried9326/mcui/internal/master/model"
 )
 
 func TestPublicStatusAllowlist(t *testing.T) {
 	db, _ := openTestDB(t)
-	if err := db.Create(&[]model.Node{{ID: 1, Name: "one", CPUPercent: 30, MemUsed: 1, MemTotal: 2, LastSeenAt: 123}, {ID: 2, Name: "two"}}).Error; err != nil {
+	if err := db.Create(&[]model.Node{{ID: 1, Name: "one", CPUPercent: 30, MemUsed: 1, MemTotal: 2, LastSeenAt: time.Now().UnixMilli()}, {ID: 2, Name: "two"}}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Model(&model.Node{}).Where("id=2").Update("enabled", false).Error; err != nil {
@@ -34,6 +36,12 @@ func TestPublicStatusAllowlist(t *testing.T) {
 	}
 	if row := check(false); row.Memory != nil {
 		t.Fatal("offline metrics")
+	}
+	if err := db.Model(&model.Node{}).Where("id=1").Update("last_seen_at", time.Now().Add(-2*time.Minute).UnixMilli()).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row := check(true); row.Memory != nil {
+		t.Fatal("stale metrics after reconnect")
 	}
 	cfg.Nodes[1].Alias = " first "
 	if stats.SetStatusSettings(cfg) == nil {

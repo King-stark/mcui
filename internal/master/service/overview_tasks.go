@@ -14,13 +14,14 @@ import (
 // OverviewTask is a read-only projection, not an alert log. Do not include
 // core error text, credentials, subscription IDs or certificate material.
 type OverviewTask struct {
-	Kind   string `json:"kind"`
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Urgent bool   `json:"urgent"`
-	Time   int64  `json:"time,omitempty"`
-	Used   int64  `json:"used,omitempty"`
-	Limit  int64  `json:"limit,omitempty"`
+	Direction string `json:"direction,omitempty"`
+	Kind      string `json:"kind"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Urgent    bool   `json:"urgent"`
+	Time      int64  `json:"time,omitempty"`
+	Used      int64  `json:"used,omitempty"`
+	Limit     int64  `json:"limit,omitempty"`
 }
 
 // OverviewTasks queries only fields needed for the dashboard. In particular,
