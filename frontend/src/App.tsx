@@ -463,18 +463,25 @@ export default function App() {
     </Link>
   );
 
-  const renderMenu = () => (
+  const renderMenu = (className: string, items: typeof menuItems) => (
     <Menu
-      className="mcui-nav-menu"
+      className={`mcui-nav-menu ${className}`}
       mode="inline"
       selectedKeys={activeNavKey ? [activeNavKey] : []}
       onClick={({ key, domEvent }) => {
         if (isModifiedClick(domEvent as MouseEvent)) return;
         guardNavigate(key);
       }}
-      style={{ borderInlineEnd: 'none', background: 'transparent', paddingTop: 10 }}
-      items={menuItems}
+      items={items}
     />
+  );
+
+  const renderNavigation = (collapsed: boolean) => (
+    <nav className="mcui-nav">
+      {renderNavBrand(collapsed)}
+      {renderMenu('mcui-nav-main', menuItems.filter(item => item.key !== '/settings'))}
+      {renderMenu('mcui-nav-footer', menuItems.filter(item => item.key === '/settings'))}
+    </nav>
   );
 
   const loginRedirectTarget = safeRedirectTarget(searchParams.get('redirect'));
@@ -538,8 +545,7 @@ export default function App() {
               trigger={null}
               collapsed={siderCollapsed}
             >
-              {renderNavBrand(siderCollapsed)}
-              {renderMenu()}
+              {renderNavigation(siderCollapsed)}
             </Layout.Sider>
           )}
 
@@ -551,8 +557,7 @@ export default function App() {
               onClose={() => setMobileMenuOpen(false)}
               styles={{ body: { padding: 0, background: 'var(--mcui-surface)' }, header: { display: 'none' } }}
             >
-              {renderNavBrand(false)}
-              {renderMenu()}
+              {renderNavigation(false)}
             </Drawer>
           )}
 

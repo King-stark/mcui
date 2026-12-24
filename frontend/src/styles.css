@@ -76,9 +76,43 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-.mcui-sider {
+.mcui-sider.ant-layout-sider {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
   border-right: 1px solid var(--mcui-border) !important;
   background: var(--mcui-surface) !important;
+}
+
+.mcui-nav {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.mcui-nav > a {
+  flex-shrink: 0;
+}
+
+.mcui-nav .mcui-nav-menu {
+  width: 100%;
+  border-inline-end: none;
+  background: transparent;
+}
+
+.mcui-nav .mcui-nav-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: 10px;
+}
+
+.mcui-nav .mcui-nav-footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--mcui-border);
+  padding-block: 6px;
 }
 
 .mcui-header {
