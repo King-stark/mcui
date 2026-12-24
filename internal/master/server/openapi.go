@@ -341,8 +341,8 @@ func buildOpenAPISpec() map[string]any {
 				"put": makeOp(opOpts{summary: "Update Agent self-update release channel settings", tag: "Settings", scope: "admin", hasBody: true}),
 			},
 			"/api/settings/security": map[string]any{
-				"get": makeOp(opOpts{summary: "Get panel base path, subscription path, and rate-limit settings", tag: "Settings", scope: "readonly"}),
-				"put": makeOp(opOpts{summary: "Update panel base path, subscription path, and rate-limit settings", tag: "Settings", scope: "admin", hasBody: true}),
+				"get": makeOp(opOpts{summary: "Get panel and subscription paths, rate limits and Docker proxy settings", tag: "Settings", scope: "readonly"}),
+				"put": makeOp(opOpts{summary: "Update panel and subscription paths, rate limits and Docker proxy mode (none, gateway or subnet)", tag: "Settings", scope: "admin", hasBody: true}),
 			},
 			"/api/settings/notifications": map[string]any{
 				"get": makeOp(opOpts{summary: "Get alert notification & Telegram Bot Ops settings", tag: "Settings", scope: "admin"}),

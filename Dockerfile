@@ -33,6 +33,8 @@ RUN mkdir -p /out/bin \
 
 FROM alpine:3.22 AS runtime
 
+ENV DOCKER_CONTAINER=true
+
 RUN apk add --no-cache ca-certificates tzdata su-exec \
     && addgroup -S -g 10001 mcui \
     && adduser -S -D -H -u 10001 -G mcui mcui \
