@@ -229,7 +229,7 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
   - **客户端 `FlowOverride`**：客户端绑定一个或多个 VLESS 入站时，可在编辑弹窗内按入站独立设置流控覆盖（继承默认 / 强制禁用 `none` / `xtls-rprx-vision` / `xtls-rprx-vision-udp443`）。选回「跟随默认流控」可清除该入站的覆盖，其他入站不受影响。
   - **配额精度**：编辑框按 1 GB = 1,073,741,824 字节换算，不把已有配额截为两位小数。只修改备注不会把小额配额改成不限量；输入 0 表示不限量。
   - **中英双语界面与订阅页**：面板顶栏与系统设置支持一键切换简体中文 / English，订阅 HTML 状态页与 `?format=info` 支持 `?lang=zh|en` 或 `Accept-Language` 自动切换。
-- **子路径部署**：面板入口 HTML 由主控按安全路径改写，懒加载的 JavaScript 和 CSS 预加载地址相对于所属模块解析。反代请完整保留前缀（例如 `/demo/assets/`），无需单独开放根路径 `/assets/`。`/status` 是独立公开页，不依赖面板静态文件。
+- **子路径部署**：面板入口 HTML 由主控按安全路径改写，懒加载的 JavaScript 和 CSS 预加载地址相对于所属模块解析。反代请完整保留前缀（例如 `/demo/assets/`），无需单独开放根路径 `/assets/`。若旧版在 `/demo/routing` 或 `/demo/settings?tab=audit` 白屏，请升级至 v1.5.3 或更高版本，清除 CDN 缓存的旧入口和资源 404 后强制刷新。`/status` 是独立公开页，不依赖面板静态文件。
 - **自定义面板安全路径（Base Path）**：可通过 `-base-path` / `MCUI_BASE_PATH` 或设置页配置（如 `/panel-9a3f`）；启用后仅该前缀下提供管理界面与管理 API，根路径 `/` 返回 404，同时保持 Agent 隧道、安装脚本、ACME challenge 与订阅路径可用。
 - **自定义订阅子路径（Sub Path）与独立订阅监听**：订阅路由默认为 `/sub/{subId}`，可通过 `-sub-path` / `MCUI_SUB_PATH` 或「系统设置 → 安全与订阅」调整子路径（如 `/feed/v1`，禁止与 `/api`、`/dl`、`/assets` 及 `panelBasePath` 冲突；未配置启动参数锁定前修改即刻生效，旧子路径返回 404）。无论面板是否设置 `panelBasePath`，也无论是否启用独立订阅域名（`subBaseUrl`）或独立订阅监听端口（`-sub-addr` / `MCUI_SUB_ADDR`，可选 `-sub-tls-cert` / `-sub-tls-key`），订阅服务均统一使用已配置的订阅子路径；配合 SubID 一键重置（`POST /api/clients/{id}/reset-sub-id`）、每分钟访问限流与订阅访问日志（`GET /api/clients/{id}/sub-logs`）防止订阅链接泄露与面板入口暴露。
 

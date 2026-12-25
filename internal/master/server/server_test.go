@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -418,7 +419,24 @@ func TestSPARoutingFallbackAndBoundaries(t *testing.T) {
 		t.Skip("internal/master/dist/index.html not embedded (run via make test)")
 	}
 
-	for _, spaPath := range []string{"/", "/overview", "/nodes", "/nodes/1", "/inbounds", "/clients", "/settings", "/login"} {
+	// Master only rewrites HTML. Vite's nested preload lists must not point
+	// at /assets or prepend the build-time root to bare assets/... paths (#1).
+	rootAsset := regexp.MustCompile(`["']/?assets/[^"']+\.(js|css)["']`)
+	chunks, err := fs.Glob(dist.Assets, "assets/*.js")
+	if err != nil || len(chunks) == 0 {
+		t.Fatalf("missing built JS chunks: %v", err)
+	}
+	for _, chunk := range chunks {
+		data, err := dist.Assets.ReadFile(chunk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ref := rootAsset.Find(data); ref != nil {
+			t.Errorf("%s references %s outside the panel base path", chunk, ref)
+		}
+	}
+
+	for _, spaPath := range []string{"/", "/overview", "/nodes", "/nodes/1", "/inbounds", "/clients", "/routing", "/settings", "/settings?tab=audit", "/login"} {
 		req := httptest.NewRequest(http.MethodGet, spaPath, nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -533,6 +551,13 @@ func TestSPARoutingFallbackAndBoundaries(t *testing.T) {
 	bpSrv, err := server.New(gdb, tunnel.NewManager(), hub.New(), server.Config{BinDir: t.TempDir(), BasePath: "/panel"})
 	if err != nil {
 		t.Fatalf("server.New with basePath: %v", err)
+	}
+	for _, path := range []string{"/panel/routing", "/panel/settings?tab=audit", "/panel/clients"} {
+		rec := httptest.NewRecorder()
+		bpSrv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `src="/panel/assets/`) {
+			t.Errorf("GET %s did not load the prefixed entry module", path)
+		}
 	}
 	bpReq := httptest.NewRequest(http.MethodGet, "/panel/overview", nil)
 	bpRec := httptest.NewRecorder()
