@@ -843,6 +843,9 @@ h2 {
   .summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .summary-grid .kpi:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   .node-row {
     align-items: flex-start;
     padding: 14px 16px;
