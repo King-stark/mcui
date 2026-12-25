@@ -250,9 +250,10 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
   - 客户端流量模式需在表单高级配置「客户端流量模式」中填写 `mieru export traffic-pattern` 输出的编码；服务端 `trafficPattern` 与客户端编码相互独立，不会自动转换。
   - `trafficPattern` 结构详情见 [Mieru 官方文档](https://github.com/enfein/mieru/blob/main/docs/traffic-pattern.md)。
 - **流量统计限制与快照机制**：
-  - `mita get metrics` 提供累计的每用户上传与下载字节数；Agent 在内核目录维护原子持久化快照 `metrics-snapshot.json` 并上报相邻采样间的增量，重启后从快照继续计算，并自动处理计数器归零。首次无快照时以当前值建立基线，不会把此前累计值补记到 MCUI。
+  - `mita get metrics` 提供每用户累计上传和下载字节数。Mita 可从系统级 `/var/lib/mita/metrics.pb` 恢复累计值，因此进程重启不等于计数清零。Agent 在内核目录原子保存 `metrics-snapshot.json`，升级、重启或重新应用配置启动 Mita 时保留快照，并丢弃旧进程尚未返回的采样结果。
+  - 启动后首次采样按快照逐用户计算增量。没有快照或快照中没有该用户时，只建立基线，不补记历史累计值。后续采样中新增的用户从零计量；某次采样缺少已知用户时保留其基线。
+  - 上传和下载独立计算。某方向计数回退（例如 Mita 恢复的存档落后于 Agent 快照）时，该方向本次记零，后续从当前值继续计量。首次建立基线或回退时可能少计该采样间隔内的流量。修复不会自动冲销旧版本已写入的客户端、入站及小时统计；校正历史数据前应先备份数据库，并区分同一账号在其他节点的用量。
   - 只修改入站标签时，Agent 会更新流量归属并原子替换 `inbound-tags.json`，不重启 Mita。Mita 仅提供用户级计数，多个入站的合计流量仍归到第一个非空标签。
-  - Mita 自身指标会持久化在系统级 `/var/lib/mita/metrics.pb`。
   - MCUI 按客户端 `Email` 汇总该用户在不同节点的流量；由于 Mieru 上游不按监听端口拆分用户计数，MCUI 不展示 Mieru 入站的独立分端口流量。
 
 ---

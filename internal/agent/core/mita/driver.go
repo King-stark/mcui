@@ -424,9 +424,9 @@ func (d *Driver) startLocked() error {
 		if e == nil && strings.Contains(string(out), "RUNNING") {
 			d.state = proto.CoreRunning
 			d.errorMsg = ""
-			// Fresh mita process resets in-memory metrics counters to 0.
-			d.previous = map[string]proto.TrafficCounter{}
-			_ = os.Remove(d.metricsSnapshotPath())
+			// Mita can restore cumulative counters from /var/lib/mita/metrics.pb.
+			// Reload our last committed baseline on the first poll of this process.
+			d.previous = nil
 			return nil
 		}
 	}
@@ -739,6 +739,7 @@ func mitaVersionAtLeast(current, minimum string) bool {
 func (d *Driver) CollectTraffic(ctx context.Context) (map[string]proto.TrafficCounter, map[string]proto.TrafficCounter, error) {
 	d.mu.Lock()
 	running := d.state == proto.CoreRunning
+	process := d.cmd
 	bin := d.bin()
 	dir := d.dir
 	env := d.env()
@@ -760,26 +761,35 @@ func (d *Driver) CollectTraffic(ctx context.Context) (map[string]proto.TrafficCo
 	if err != nil {
 		return nil, nil, err
 	}
+	return d.recordTraffic(process, current)
+}
 
+func (d *Driver) recordTraffic(process *exec.Cmd, current map[string]proto.TrafficCounter) (map[string]proto.TrafficCounter, map[string]proto.TrafficCounter, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.state != proto.CoreRunning {
+	// The CLI runs without the lock. A restart can leave us RUNNING again.
+	if d.state != proto.CoreRunning || d.cmd != process {
 		return nil, nil, nil
 	}
 	previous := d.previous
 	if previous == nil {
 		b, readErr := os.ReadFile(d.metricsSnapshotPath())
 		if readErr == nil {
-			if err = json.Unmarshal(b, &previous); err != nil || previous == nil {
+			if err := json.Unmarshal(b, &previous); err != nil || previous == nil {
 				return nil, nil, errors.New("invalid persisted mita metrics snapshot")
 			}
-		} else if os.IsNotExist(readErr) {
-			previous = map[string]proto.TrafficCounter{}
-		} else {
+		} else if !os.IsNotExist(readErr) {
 			return nil, nil, fmt.Errorf("read mita metrics snapshot: %w", readErr)
 		}
 	}
-	delta := trafficDelta(previous, current)
+	delta := trafficDelta(previous, current, d.previous == nil)
+	// A partial response must not erase a user's baseline and replay their
+	// lifetime total when they next appear. Only update memory after the write.
+	for name, counter := range previous {
+		if _, ok := current[name]; !ok {
+			current[name] = counter
+		}
+	}
 	b, err := json.Marshal(current)
 	if err != nil {
 		return nil, nil, err
@@ -833,17 +843,17 @@ func writeSnapshot(path string, raw []byte) error {
 	return os.Rename(file.Name(), path)
 }
 
-func trafficDelta(previous, current map[string]proto.TrafficCounter) map[string]proto.TrafficCounter {
+func trafficDelta(previous, current map[string]proto.TrafficCounter, firstPoll bool) map[string]proto.TrafficCounter {
 	delta := map[string]proto.TrafficCounter{}
 	for name, v := range current {
-		prev := previous[name]
-		up, down := v.Up-prev.Up, v.Down-prev.Down
-		if up < 0 {
-			up = v.Up
+		prev, known := previous[name]
+		if firstPoll && !known {
+			// Without a baseline, restored history is indistinguishable from new traffic.
+			continue
 		}
-		if down < 0 {
-			down = v.Down
-		}
+		// A decrease can mean Mita restored an older checkpoint, not a reset
+		// to zero. Rebase only that direction without billing the restored total.
+		up, down := max(0, v.Up-prev.Up), max(0, v.Down-prev.Down)
 		if up > 0 || down > 0 {
 			delta[name] = proto.TrafficCounter{Up: up, Down: down}
 		}

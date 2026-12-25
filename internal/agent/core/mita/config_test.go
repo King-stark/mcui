@@ -131,8 +131,15 @@ func TestEmptyApplyBlocksLKGWhenConfigRemovalFails(t *testing.T) {
 func TestTrafficDeltaHandlesReset(t *testing.T) {
 	previous := map[string]proto.TrafficCounter{"a": {Up: 100, Down: 200}, "b": {Up: 30, Down: 40}}
 	current := map[string]proto.TrafficCounter{"a": {Up: 120, Down: 250}, "b": {Up: 3, Down: 7}, "c": {Up: 2, Down: 4}}
-	got := trafficDelta(previous, current)
-	for name, want := range map[string]proto.TrafficCounter{"a": {Up: 20, Down: 50}, "b": {Up: 3, Down: 7}, "c": {Up: 2, Down: 4}} {
+	first := trafficDelta(previous, current, true)
+	if len(first) != 1 || first["a"] != (proto.TrafficCounter{Up: 20, Down: 50}) {
+		t.Fatalf("first poll replayed unknown or regressed counters: %v", first)
+	}
+	got := trafficDelta(previous, current, false)
+	if _, ok := got["b"]; ok {
+		t.Fatalf("regressed counters billed as new traffic: %v", got)
+	}
+	for name, want := range map[string]proto.TrafficCounter{"a": {Up: 20, Down: 50}, "c": {Up: 2, Down: 4}} {
 		if got[name] != want {
 			t.Fatalf("%s: got %+v want %+v", name, got[name], want)
 		}
