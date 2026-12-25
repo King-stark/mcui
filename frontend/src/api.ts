@@ -141,6 +141,7 @@ export interface ClientItem {
   trafficResetDay?: number;
   lastTrafficResetAt?: number;
   enable: boolean;
+  disableReason?: 'manual' | 'quota' | 'expired' | 'ldap' | 'unknown';
   comment: string;
   inboundIds: number[];
   tunnelIps?: Record<number, string>;

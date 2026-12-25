@@ -184,8 +184,8 @@ func TestAdminClientEditPreservesConcurrentAgentTraffic(t *testing.T) {
 	if stored.Up != 1001 || stored.Down != 2 {
 		t.Fatalf("traffic = up %d/down %d, want up 1001/down 2", stored.Up, stored.Down)
 	}
-	if stored.Enable {
-		t.Fatal("client was re-enabled after the report exceeded its quota")
+	if stored.Enable || stored.DisableReason != "quota" {
+		t.Fatal("client quota hold lost after concurrent edit")
 	}
 	if stored.Comment != "edited while report arrived" {
 		t.Fatalf("comment = %q, want edit to be saved", stored.Comment)

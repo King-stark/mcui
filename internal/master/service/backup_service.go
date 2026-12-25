@@ -470,6 +470,12 @@ func (s *BackupService) RestoreSnapshot(ctx context.Context, raw []byte, passphr
 		}
 	}
 
+	for i := range clients {
+		if !clients[i].Enable && clients[i].DisableReason == "" {
+			clients[i].DisableReason = "unknown"
+		}
+	}
+
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		tables := []any{
 			&model.SubscriptionProfile{},

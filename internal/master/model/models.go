@@ -128,6 +128,8 @@ type Client struct {
 	Alerted80          bool   `json:"-" gorm:"default:false"`
 	Alerted100         bool   `json:"-" gorm:"default:false"`
 	Enable             bool   `json:"enable" gorm:"not null"`
+	DisableReason      string `json:"disableReason,omitempty" gorm:"size:16;not null;default:''"`
+	LDAPDisabled       bool   `json:"-" gorm:"not null;default:false"`
 	Comment            string `json:"comment" gorm:"size:255"`
 
 	InboundIDs    []uint          `json:"inboundIds" gorm:"-"`

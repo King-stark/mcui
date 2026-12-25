@@ -379,22 +379,22 @@ func (s *LDAPService) SyncNow(ctx context.Context) (*LDAPSyncReport, error) {
 		}
 
 		// Only toggle existing clients that are LDAP-managed or explicitly toggled by flagAttr.
-		if existing.Enable != desiredEnabled && (strings.HasPrefix(strings.ToLower(existing.Comment), "ldap") || cfg.FlagAttr != "") {
-			if desiredEnabled {
-				if uerr := s.db.Model(&model.Client{}).Where("id = ?", existing.ID).Update("enable", true).Error; uerr != nil {
-					slog.Warn("ldap enable client failed", "email", email, "err", uerr)
-					report.Skipped++
-					continue
+		if strings.HasPrefix(strings.ToLower(existing.Comment), "ldap") || cfg.FlagAttr != "" {
+			if !desiredEnabled && !cfg.AutoDisable || existing.LDAPDisabled == !desiredEnabled {
+				continue
+			}
+			changed, err := setLDAPAccess(s.db.WithContext(ctx), existing.ID, desiredEnabled)
+			if err != nil {
+				slog.Warn("ldap update client failed", "email", email, "err", err)
+				report.Skipped++
+				continue
+			}
+			if changed {
+				if desiredEnabled {
+					report.Enabled++
+				} else {
+					report.Disabled++
 				}
-				report.Enabled++
-				markClientNodes(existing.ID)
-			} else if cfg.AutoDisable {
-				if uerr := s.db.Model(&model.Client{}).Where("id = ?", existing.ID).Update("enable", false).Error; uerr != nil {
-					slog.Warn("ldap disable client failed", "email", email, "err", uerr)
-					report.Skipped++
-					continue
-				}
-				report.Disabled++
 				markClientNodes(existing.ID)
 			}
 		}
@@ -402,19 +402,19 @@ func (s *LDAPService) SyncNow(ctx context.Context) (*LDAPSyncReport, error) {
 
 	if cfg.AutoDisable {
 		for key, cl := range byEmail {
-			if !cl.Enable {
-				continue
-			}
-			if !strings.HasPrefix(strings.ToLower(cl.Comment), "ldap") {
+			if cl.LDAPDisabled || !strings.HasPrefix(strings.ToLower(cl.Comment), "ldap") {
 				continue
 			}
 			if _, present := seenEmails[key]; !present {
-				if uerr := s.db.Model(&model.Client{}).Where("id = ?", cl.ID).Update("enable", false).Error; uerr != nil {
-					slog.Warn("ldap disable removed client failed", "email", cl.Email, "err", uerr)
+				changed, err := setLDAPAccess(s.db.WithContext(ctx), cl.ID, false)
+				if err != nil {
+					slog.Warn("ldap disable removed client failed", "email", cl.Email, "err", err)
 					continue
 				}
-				report.Disabled++
-				markClientNodes(cl.ID)
+				if changed {
+					report.Disabled++
+					markClientNodes(cl.ID)
+				}
 			}
 		}
 	}

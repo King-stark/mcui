@@ -597,18 +597,17 @@ func (s *NodeService) HandleAgentReport(nodeID uint, rep proto.AgentReport) ([]u
 					})
 				}
 			}
-			if err := tx.Model(&cl).Updates(clientUpdates).Error; err != nil {
-				return err
-			}
 			if cl.Enable {
-				overQuota := cl.TotalBytes > 0 && used >= cl.TotalBytes
-				expired := cl.ExpiryTime > 0 && now >= cl.ExpiryTime
-				if overQuota || expired {
-					if err := tx.Model(&cl).Update("enable", false).Error; err != nil {
-						return err
-					}
+				cl.Up, cl.Down = up, down
+				refreshClientAccess(&cl, now)
+				if !cl.Enable {
+					clientUpdates["enable"] = false
+					clientUpdates["disable_reason"] = cl.DisableReason
 					exhaustedClientIDs = append(exhaustedClientIDs, cl.ID)
 				}
+			}
+			if err := tx.Model(&cl).Updates(clientUpdates).Error; err != nil {
+				return err
 			}
 		}
 

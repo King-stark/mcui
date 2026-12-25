@@ -232,7 +232,7 @@ func buildOpenAPISpec() map[string]any {
 						"expiryTime":      map[string]any{"type": "integer"},
 						"trafficReset":    map[string]any{"type": "string", "enum": []string{"never", "daily", "weekly", "monthly"}},
 						"trafficResetDay": map[string]any{"type": "integer"},
-						"enable":          map[string]any{"type": "boolean"},
+						"enable":          map[string]any{"type": "boolean", "description": "False sets a manual hold, true releases it subject to quota, expiry and LDAP. Omit to preserve manual intent."},
 						"comment":         map[string]any{"type": "string"},
 						"inboundIds":      map[string]any{"type": "array", "items": map[string]any{"type": "integer"}},
 						"flowOverrides":   map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
@@ -583,7 +583,7 @@ func buildOpenAPISpec() map[string]any {
 				"post": makeOp(opOpts{summary: "Preview an output template with sample data", tag: "Subscriptions", scope: "admin", hasBody: true}),
 			},
 			"/api/clients": map[string]any{
-				"get":  makeOp(opOpts{summary: "List global clients", tag: "Clients", scope: "readonly", respDesc: "Clients with per-inbound flowOverrides and read-only tunnelIps (tsubasa inbound ID to assigned IPv4 address without prefix)."}),
+				"get":  makeOp(opOpts{summary: "List global clients", tag: "Clients", scope: "readonly", respDesc: "Clients with per-inbound flowOverrides and read-only tunnelIps (tsubasa inbound ID to assigned IPv4 address without prefix). Disabled clients include read-only disableReason: manual, unknown, ldap, expired or quota."}),
 				"post": makeOp(opOpts{summary: "Create global client", tag: "Clients", scope: "admin", bodyRef: "ClientInput"}),
 			},
 			"/api/clients/{id}": map[string]any{
@@ -591,7 +591,7 @@ func buildOpenAPISpec() map[string]any {
 				"delete": makeOp(opOpts{summary: "Delete client", tag: "Clients", scope: "admin", params: []map[string]any{idParam}}),
 			},
 			"/api/clients/{id}/reset-traffic": map[string]any{
-				"post": makeOp(opOpts{summary: "Reset client traffic counters", tag: "Clients", scope: "admin", params: []map[string]any{idParam}}),
+				"post": makeOp(opOpts{summary: "Reset traffic counters without lifting manual, legacy, expiry or LDAP holds", tag: "Clients", scope: "admin", params: []map[string]any{idParam}}),
 			},
 			"/api/clients/{id}/reset-sub-id": map[string]any{
 				"post": makeOp(opOpts{summary: "Rotate client subscription token (subId) and invalidate all previous profile URLs", tag: "Clients", scope: "admin", params: []map[string]any{idParam}}),

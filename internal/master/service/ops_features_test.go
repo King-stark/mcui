@@ -78,6 +78,7 @@ func TestClientTrafficAutoResetAndSubIDReset(t *testing.T) {
 		TrafficReset:    "monthly",
 		TrafficResetDay: 1,
 		Enable:          false,
+		DisableReason:   "quota",
 		Alerted80:       true,
 		Alerted100:      true,
 		CreatedAt:       createdAt,

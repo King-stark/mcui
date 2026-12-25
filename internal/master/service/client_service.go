@@ -171,9 +171,10 @@ func (s *ClientService) createClient(ctx context.Context, in ClientInput, reconc
 		ExpiryTime:      in.ExpiryTime,
 		TrafficReset:    trafficReset,
 		TrafficResetDay: trafficResetDay,
-		Enable:          enable,
 		Comment:         strings.TrimSpace(in.Comment),
 	}
+	setAdminAccess(&cl, enable)
+	refreshClientAccess(&cl, time.Now().UnixMilli())
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&cl).Error; err != nil {
@@ -278,9 +279,6 @@ func (s *ClientService) UpdateClient(ctx context.Context, id uint, in ClientInpu
 	if pwd := strings.TrimSpace(in.Password); pwd != "" {
 		updates["password"] = pwd
 	}
-	if in.Enable != nil {
-		updates["enable"] = *in.Enable
-	}
 
 	nextInboundIDs := dedupeUints(in.InboundIDs)
 	nextNodes, err := s.resolveNodesForInbounds(nextInboundIDs)
@@ -289,6 +287,16 @@ func (s *ClientService) UpdateClient(ctx context.Context, id uint, in ClientInpu
 	}
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
+		var current model.Client
+		if err := tx.First(&current, id).Error; err != nil {
+			return err
+		}
+		current.TotalBytes, current.ExpiryTime = in.TotalBytes, in.ExpiryTime
+		if in.Enable != nil {
+			setAdminAccess(&current, *in.Enable)
+		}
+		refreshClientAccess(&current, time.Now().UnixMilli())
+		updates["enable"], updates["disable_reason"] = current.Enable, current.DisableReason
 		updated := tx.Model(&model.Client{}).Where("id = ?", id).Updates(updates)
 		if updated.Error != nil {
 			return updated.Error
@@ -475,16 +483,13 @@ func latestTrafficCycleStart(now time.Time, reset string, day int) (time.Time, b
 
 // ResetDueClients resets traffic for clients whose scheduled reset boundary has passed.
 func (s *ClientService) ResetDueClients(now time.Time) ([]uint, error) {
-	var clients []model.Client
-	if err := s.db.Where("traffic_reset <> '' AND traffic_reset <> 'never'").Find(&clients).Error; err != nil {
-		return nil, err
-	}
-	if len(clients) == 0 {
-		return nil, nil
-	}
 	nowMs := now.UTC().UnixMilli()
 	var resetIDs []uint
 	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var clients []model.Client
+		if err := tx.Where("traffic_reset <> '' AND traffic_reset <> 'never'").Find(&clients).Error; err != nil {
+			return err
+		}
 		for _, cl := range clients {
 			boundary, ok := latestTrafficCycleStart(now, cl.TrafficReset, cl.TrafficResetDay)
 			if !ok {
@@ -498,17 +503,7 @@ func (s *ClientService) ResetDueClients(now time.Time) ([]uint, error) {
 			if boundaryMs <= lastMark {
 				continue
 			}
-			updates := map[string]any{
-				"up":                    0,
-				"down":                  0,
-				"alerted80":             false,
-				"alerted100":            false,
-				"last_traffic_reset_at": nowMs,
-			}
-			if cl.ExpiryTime == 0 || cl.ExpiryTime > nowMs {
-				updates["enable"] = true
-			}
-			if err := tx.Model(&model.Client{}).Where("id = ?", cl.ID).Updates(updates).Error; err != nil {
+			if err := resetClientUsage(tx, cl, nowMs); err != nil {
 				return err
 			}
 			resetIDs = append(resetIDs, cl.ID)
@@ -547,18 +542,21 @@ func (s *ClientService) RenewClientByEmail(ctx context.Context, email string, da
 		return nil, errors.New("days must be between 1 and 3650")
 	}
 	var cl model.Client
-	if err := s.db.WithContext(ctx).Where("email = ?", strings.TrimSpace(email)).First(&cl).Error; err != nil {
-		return nil, err
-	}
-	base := time.Now().UTC()
-	if cl.ExpiryTime > base.UnixMilli() {
-		base = time.UnixMilli(cl.ExpiryTime).UTC()
-	}
-	nextExpiry := base.AddDate(0, 0, days).UnixMilli()
-	if err := s.db.WithContext(ctx).Model(&cl).Updates(map[string]any{
-		"expiry_time": nextExpiry,
-		"enable":      true,
-	}).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("email = ?", strings.TrimSpace(email)).First(&cl).Error; err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		base := now
+		if cl.ExpiryTime > now.UnixMilli() {
+			base = time.UnixMilli(cl.ExpiryTime).UTC()
+		}
+		cl.ExpiryTime = base.AddDate(0, 0, days).UnixMilli()
+		refreshClientAccess(&cl, now.UnixMilli())
+		return tx.Model(&cl).Updates(map[string]any{
+			"expiry_time": cl.ExpiryTime, "enable": cl.Enable, "disable_reason": cl.DisableReason,
+		}).Error
+	}); err != nil {
 		return nil, err
 	}
 	var inboundIDs []uint
@@ -584,7 +582,7 @@ func (s *ClientService) DisableExpired(now int64) error {
 		if len(ids) == 0 {
 			return nil
 		}
-		if err := tx.Model(&model.Client{}).Where("id IN ?", ids).Update("enable", false).Error; err != nil {
+		if err := tx.Model(&model.Client{}).Where("id IN ?", ids).Updates(map[string]any{"enable": false, "disable_reason": "expired"}).Error; err != nil {
 			return err
 		}
 		nodes := tx.Model(&model.Inbound{}).Select("inbounds.node_id").
@@ -595,22 +593,13 @@ func (s *ClientService) DisableExpired(now int64) error {
 }
 
 func (s *ClientService) ResetClientTraffic(ctx context.Context, id uint) (*model.Client, error) {
-	var existing model.Client
-	if err := s.db.First(&existing, id).Error; err != nil {
-		return nil, err
-	}
-	nowMs := time.Now().UTC().UnixMilli()
-	updates := map[string]any{
-		"up":                    0,
-		"down":                  0,
-		"alerted80":             false,
-		"alerted100":            false,
-		"last_traffic_reset_at": nowMs,
-	}
-	if existing.ExpiryTime == 0 || existing.ExpiryTime > nowMs {
-		updates["enable"] = true
-	}
-	if err := s.db.Model(&model.Client{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var cl model.Client
+		if err := tx.First(&cl, id).Error; err != nil {
+			return err
+		}
+		return resetClientUsage(tx, cl, time.Now().UnixMilli())
+	}); err != nil {
 		return nil, err
 	}
 

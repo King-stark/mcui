@@ -60,6 +60,11 @@ func Open(dbPath string) (*gorm.DB, error) {
 	); err != nil {
 		return nil, fmt.Errorf("migrate sqlite: %w", err)
 	}
+	// A disabled legacy row has no reliable evidence of who disabled it.
+	if err := gdb.Model(&model.Client{}).Where("enable = ? AND disable_reason = ''", false).
+		UpdateColumn("disable_reason", "unknown").Error; err != nil {
+		return nil, fmt.Errorf("migrate disabled clients: %w", err)
+	}
 	if err := migrateNodeTokenHashIndex(gdb); err != nil {
 		return nil, err
 	}

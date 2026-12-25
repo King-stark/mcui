@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
@@ -326,6 +327,10 @@ func (s *BackupService) Import3xUI(ctx context.Context, dbBytes []byte, nodeID u
 						Enable:          enable,
 						Comment:         strings.TrimSpace(rc.Comment),
 					}
+					if ct, ok := trafficByEmail[email]; ok && !ct.Enable {
+						cl.Enable = false
+					}
+					refreshClientAccess(&cl, time.Now().UnixMilli())
 					if err := tx.Create(&cl).Error; err != nil {
 						return fmt.Errorf("create client %q: %w", email, err)
 					}

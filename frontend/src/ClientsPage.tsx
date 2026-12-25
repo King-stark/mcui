@@ -187,6 +187,11 @@ function showClientSyncResult(result: ConfigSyncResult, savedMessage: string, pe
   message.success(savedMessage);
 }
 
+// The edit switch controls the administrator's intent, not temporary restrictions.
+function adminEnabled(client: ClientItem) {
+  return client.enable || ['quota', 'expired', 'ldap'].includes(client.disableReason ?? '');
+}
+
 export default function ClientsPage() {
   const { tx } = useI18n();
   const qc = useQueryClient();
@@ -329,7 +334,7 @@ export default function ClientsPage() {
         comment: v.comment || '',
         inboundIds: v.inboundIds || [],
         flowOverrides: cleanOverrides,
-        ...(!editing || form.isFieldTouched('enable') ? { enable: v.enable } : {}),
+        ...(!editing || v.enable !== adminEnabled(editing) ? { enable: v.enable } : {}),
       };
       if (editing) {
         return apiRequest<ClientItem>(`/api/clients/${editing.id}`, { method: 'PUT', body: JSON.stringify(payload) });
@@ -443,7 +448,7 @@ export default function ClientsPage() {
       expiryDate: cl.expiryTime > 0 ? dayjs(cl.expiryTime) : null,
       trafficReset: cl.trafficReset || 'never',
       trafficResetDay: cl.trafficResetDay || 1,
-      enable: cl.enable,
+      enable: adminEnabled(cl),
       comment: cl.comment,
       inboundIds: cl.inboundIds ?? [],
       flowOverrides,
@@ -510,10 +515,16 @@ export default function ClientsPage() {
           columns={[
             {
               title: tx('状态', 'Status'),
-              width: 72,
+              width: 144,
               render: (_, r) => (
                 <Tag color={r.enable ? 'success' : 'default'} style={{ marginInlineEnd: 0 }}>
-                  {r.enable ? tx('启用', 'Enabled') : tx('停用', 'Disabled')}
+                  {r.enable ? tx('启用', 'Enabled') : ({
+                    manual: tx('手动停用', 'Manual hold'),
+                    quota: tx('流量耗尽', 'Quota reached'),
+                    expired: tx('已过期', 'Expired'),
+                    ldap: tx('LDAP 停用', 'LDAP hold'),
+                    unknown: tx('停用（原因未知）', 'Unknown hold'),
+                  })[r.disableReason ?? 'unknown']}
                 </Tag>
               ),
             },
@@ -721,7 +732,7 @@ export default function ClientsPage() {
                             onClick: () => {
                               Modal.confirm({
                                 title: tx(`清零客户端 ${r.email} 的已用流量？`, `Reset used traffic for ${r.email}?`),
-                                content: tx('清零后将重新统计当前周期流量并同步至关联节点。', 'Traffic counters will be zeroed and synced to bound nodes.'),
+                                content: tx('清零当前周期用量并同步至节点。仅因配额耗尽而停用的客户端将自动恢复。', 'Reset current usage and sync nodes. Only clients blocked solely by quota will resume.'),
                                 okText: tx('确认清零', 'Reset'),
                                 cancelText: tx('取消', 'Cancel'),
                                 onOk: () => resetMutation.mutate(r.id),
@@ -780,7 +791,8 @@ export default function ClientsPage() {
             <Form.Item name="subId" label={tx('订阅 ID (SubID)', 'Subscription ID (SubID)')}>
               <Input className="mono" placeholder={tx('留空时由服务端安全生成', 'Leave blank to auto-generate')} />
             </Form.Item>
-            <Form.Item name="enable" label={tx('启用', 'Enabled')} valuePropName="checked">
+            <Form.Item name="enable" label={tx('允许启用', 'Allow access')} valuePropName="checked"
+              tooltip={tx('关闭后保持手动停用。开启后仍受配额、到期时间和 LDAP 限制。', 'Off sets a manual hold. On still respects quota, expiry and LDAP.')}>
               <Switch />
             </Form.Item>
           </div>
