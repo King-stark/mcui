@@ -89,6 +89,7 @@ func main() {
 		BasePath:       *basePath,
 		SubPath:        *subPath,
 		TrustedProxies: []string{*trustedProxies},
+		DockerNetwork:  server.DockerNetworkFromEnv(),
 	})
 	if err != nil {
 		slog.Error("failed to initialize master server", "err", err)

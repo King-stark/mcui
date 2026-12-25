@@ -45,6 +45,7 @@ type Config struct {
 	BasePath       string
 	SubPath        string
 	TrustedProxies []string
+	DockerNetwork  *DockerNetwork
 }
 
 type Server struct {
@@ -79,6 +80,7 @@ type Server struct {
 	agentRateLimits  map[string]loginWindow
 	subRateMu        sync.Mutex
 	subRateLimits    map[string]loginWindow
+	secWriteMu       sync.Mutex
 	secMu            sync.RWMutex
 	secCfg           service.SecuritySettings
 	offlineMu        sync.Mutex
@@ -155,7 +157,10 @@ func New(
 	outboundProbeSvc := service.NewOutboundProbeService(tunnels, xrayCfgSvc, singboxCfgSvc)
 	apiTokenSvc := service.NewAPITokenService(gdb)
 	ldapSvc := service.NewLDAPService(gdb, clientSvc, reconcileSvc)
-	secCfg, _ := auditSvc.GetSecuritySettings()
+	secCfg, err := auditSvc.GetSecuritySettings()
+	if err != nil {
+		return nil, fmt.Errorf("load security settings: %w", err)
+	}
 	effectiveBase := cfg.BasePath
 	if effectiveBase == "" {
 		effectiveBase = secCfg.PanelBasePath
@@ -513,10 +518,19 @@ func (s *Server) getCachedSecuritySettings() service.SecuritySettings {
 	return s.secCfg
 }
 
-func (s *Server) setCachedSecuritySettings(cfg service.SecuritySettings) {
+// Serialize settings writes and reloads so an older save cannot reinstate a
+// revoked proxy after a newer save. Readers need no database lock.
+func (s *Server) syncSecuritySettings(load func() (service.SecuritySettings, error)) (service.SecuritySettings, error) {
+	s.secWriteMu.Lock()
+	defer s.secWriteMu.Unlock()
+	cfg, err := load()
+	if err != nil {
+		return service.SecuritySettings{}, err
+	}
 	s.secMu.Lock()
-	defer s.secMu.Unlock()
 	s.secCfg = cfg
+	s.secMu.Unlock()
+	return cfg, nil
 }
 
 func (s *Server) effectiveBasePath() string {
@@ -2382,6 +2396,14 @@ func (s *Server) isTrustedProxy(addr netip.Addr) bool {
 	for _, pfx := range s.trustedProxies {
 		if pfx.Contains(unmapped) {
 			return true
+		}
+	}
+	if network := s.cfg.DockerNetwork; network != nil {
+		switch s.getCachedSecuritySettings().DockerProxyMode {
+		case service.DockerProxyGateway:
+			return network.gateway == unmapped
+		case service.DockerProxySubnet:
+			return network.subnet.Contains(unmapped)
 		}
 	}
 	return false

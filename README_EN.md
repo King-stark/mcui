@@ -177,8 +177,8 @@ The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built mult
    # Optional: applied only on first database initialization; randomized if omitted
    # MCUI_ADMIN_USER=custom_user
    # MCUI_ADMIN_PASS=custom_pass
-   # Required when traffic is forwarded through a host proxy (Caddy/Nginx/cloudflared) or proxy container
-   # MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
+   # Optional: trust a proxy container by its fixed IP (replace the example address)
+   # MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.18.0.5
    ```
 
 3. Pull the image and start Master (omit `-f compose.yaml` when already inside that directory):
@@ -211,13 +211,14 @@ The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built mult
 
 > [!IMPORTANT]
 > - If admin environment variables are unset on first startup, Master generates a random **8-character username** and **12-character password** and prints them once in startup logs (`docker compose logs master`). Change them after logging in; image upgrades never overwrite existing credentials.
-> - When deploying behind a host proxy (Caddy / Nginx / `cloudflared`) or proxy container, add the gateway IP or Docker bridge subnet (e.g., `172.16.0.0/12`) to `MCUI_TRUSTED_PROXIES`.
+> - The Master image does not automatically trust the Docker gateway or subnet by default. For host proxies (Caddy, Nginx or cloudflared), choose **Add gateway** only if traffic arriving from the IPv4 bridge gateway comes exclusively from trusted proxies. In **Settings → Account & Security** (`/settings?tab=security`), choose **No**, **Add gateway**, or **Add subnet**. Saving takes effect immediately. **No** disables automatic additions and preserves entries from `MCUI_TRUSTED_PROXIES` or `-trusted-proxies`.
+> - Choose **Add subnet** only if you trust every device on the subnet. If direct connections also appear to come from the gateway, choose **No** and trust only the actual proxy IP to prevent clients from spoofing forwarded headers.
 
 <details>
 <summary><strong>Expand for Docker notes & reverse-proxy troubleshooting</strong></summary>
 
 - **Data & Networking**: The database lives in the named volume `mcui-data` and persists across restarts and upgrades; stop with `docker compose -f compose.yaml down`. Make sure managed nodes can reach the panel over HTTPS.
-- **Reverse Proxy / Cloudflare Tunnel Trusted Proxies**: `compose.yaml` defaults to `MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128`. Proxied traffic arrives from the Docker bridge gateway or proxy container IP (e.g., `172.17.0.1`, `172.18.0.x`). Without adding it to `MCUI_TRUSTED_PROXIES`, Master ignores `X-Forwarded-Proto: https` and `/install-agent.sh` emits an `http://` URL; behind Cloudflare's HTTPS redirect, a `301` converts `POST /api/agent/enroll` to `GET`, causing `WARN enrollment pending err="enroll rejected: endpoint not found"`. Update `.env`, restart Master, and verify with `curl -fsSL https://panel.example.com/install-agent.sh | grep DEFAULT_MASTER_URL` that it prints `https://`. For already-installed Agents, switch `masterUrl` in `/etc/mcui-agent/agent.json` to `https://` and restart `mcui-agent` (or pass `--master https://panel.example.com` during install).
+- **Reverse proxies and Cloudflare Tunnel** If your proxy runs in another container, add its fixed IP to `MCUI_TRUSTED_PROXIES` and recreate the Master container. This also works with older images, undetected gateways, or proxies on other networks. Master ignores `X-Forwarded-Proto` from untrusted sources, which can cause the installer to generate HTTP URLs and enrollment to fail with `enroll rejected: endpoint not found` after an HTTPS redirect. Run `curl -fsSL https://panel.example.com/install-agent.sh | grep DEFAULT_MASTER_URL` and check for `https://`. For existing Agents, update `masterUrl` in `/etc/mcui-agent/agent.json` and restart `mcui-agent`.
 - **Data Directory Permissions**: [`docker-entrypoint.sh`](docker-entrypoint.sh) adjusts `/data` ownership to `10001:10001` when needed and drops privileges via `su-exec` to run `mcui-master` as non-root (`10001`), supporting both named volumes and host bind mounts (e.g., `./data:/data`). On storage backends that disallow container `chown` (e.g., NFS with `root_squash`), temporarily set `user: "0:0"` and `entrypoint: ["./mcui-master"]`, or pre-`chown` the host directory to `10001:10001` and run with `user: "10001:10001"`.
 - **Self-Built / Fork GHCR Notice**: After publishing an image from a fork to GHCR for the first time, set the `mcui` package visibility to **Public** in GitHub Packages so servers can pull without authentication.
 

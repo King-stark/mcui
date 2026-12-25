@@ -240,12 +240,14 @@ func (s *Server) handleListAuditLogs(w http.ResponseWriter, r *http.Request, _ *
 	})
 }
 
-func (s *Server) handleGetSecuritySettings(w http.ResponseWriter, _ *http.Request, _ *model.User) {
-	cfg, err := s.auditSvc.GetSecuritySettings()
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, proto.APIEnvelope[any]{Msg: err.Error()})
-		return
-	}
+type securitySettingsResponse struct {
+	service.SecuritySettings
+	DockerGateway string `json:"dockerGateway,omitempty"`
+	DockerSubnet  string `json:"dockerSubnet,omitempty"`
+}
+
+func (s *Server) effectiveSecuritySettings(settings service.SecuritySettings) securitySettingsResponse {
+	cfg := securitySettingsResponse{SecuritySettings: settings}
 	if s.cfg.BasePath != "" {
 		cfg.PanelBasePath = s.cfg.BasePath
 		cfg.PanelBasePathLocked = true
@@ -254,7 +256,22 @@ func (s *Server) handleGetSecuritySettings(w http.ResponseWriter, _ *http.Reques
 		cfg.SubPath = s.cfg.SubPath
 		cfg.SubPathLocked = true
 	}
-	writeJSON(w, http.StatusOK, proto.APIEnvelope[service.SecuritySettings]{Success: true, Obj: cfg})
+	if network := s.cfg.DockerNetwork; network == nil {
+		cfg.DockerProxyMode = ""
+	} else if network.gateway.IsValid() {
+		cfg.DockerGateway = network.gateway.String()
+		cfg.DockerSubnet = network.subnet.String()
+	}
+	return cfg
+}
+
+func (s *Server) handleGetSecuritySettings(w http.ResponseWriter, _ *http.Request, _ *model.User) {
+	cfg, err := s.auditSvc.GetSecuritySettings()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, proto.APIEnvelope[any]{Msg: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[securitySettingsResponse]{Success: true, Obj: s.effectiveSecuritySettings(cfg)})
 }
 
 func (s *Server) handleUpdateSecuritySettings(w http.ResponseWriter, r *http.Request, user *model.User) {
@@ -263,14 +280,16 @@ func (s *Server) handleUpdateSecuritySettings(w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: err.Error()})
 		return
 	}
+	if s.cfg.DockerNetwork == nil {
+		in.DockerProxyMode = ""
+	}
 	if s.cfg.BasePath != "" || s.cfg.SubPath != "" {
-		if prev, err := s.auditSvc.GetSecuritySettings(); err == nil {
-			if s.cfg.BasePath != "" {
-				in.PanelBasePath = prev.PanelBasePath
-			}
-			if s.cfg.SubPath != "" {
-				in.SubPath = prev.SubPath
-			}
+		prev := s.getCachedSecuritySettings()
+		if s.cfg.BasePath != "" {
+			in.PanelBasePath = prev.PanelBasePath
+		}
+		if s.cfg.SubPath != "" {
+			in.SubPath = prev.SubPath
 		}
 	}
 	if s.cfg.BasePath != "" {
@@ -295,23 +314,21 @@ func (s *Server) handleUpdateSecuritySettings(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	cfg, err := s.auditSvc.UpdateSecuritySettings(in)
+	clientIP := s.clientIP(r)
+	settings, err := s.syncSecuritySettings(func() (service.SecuritySettings, error) {
+		return s.auditSvc.UpdateSecuritySettings(in)
+	})
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, proto.APIEnvelope[any]{Msg: err.Error()})
 		return
 	}
-	s.setCachedSecuritySettings(cfg)
-	if s.cfg.BasePath != "" {
-		cfg.PanelBasePath = s.cfg.BasePath
-		cfg.PanelBasePathLocked = true
+	cfg := s.effectiveSecuritySettings(settings)
+	detail := fmt.Sprintf("basePath=%q subPath=%q subBase=%q rateLimit=%d", cfg.PanelBasePath, cfg.SubPath, cfg.SubBaseURL, cfg.SubRateLimitPerMin)
+	if cfg.DockerProxyMode != "" {
+		detail += " dockerProxyMode=" + cfg.DockerProxyMode
 	}
-	if s.cfg.SubPath != "" {
-		cfg.SubPath = s.cfg.SubPath
-		cfg.SubPathLocked = true
-	}
-	s.auditSvc.Record(user.Username, s.clientIP(r), "settings.security", "security",
-		fmt.Sprintf("basePath=%q subPath=%q subBase=%q rateLimit=%d", cfg.PanelBasePath, cfg.SubPath, cfg.SubBaseURL, cfg.SubRateLimitPerMin), true)
-	writeJSON(w, http.StatusOK, proto.APIEnvelope[service.SecuritySettings]{Success: true, Obj: cfg})
+	s.auditSvc.Record(user.Username, clientIP, "settings.security", "security", detail, true)
+	writeJSON(w, http.StatusOK, proto.APIEnvelope[securitySettingsResponse]{Success: true, Obj: cfg})
 }
 
 // --- Notifications ---
@@ -405,9 +422,7 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request, use
 	if s.tunnels != nil {
 		s.tunnels.DisconnectAll()
 	}
-	if cfg, err := s.auditSvc.GetSecuritySettings(); err == nil {
-		s.setCachedSecuritySettings(cfg)
-	}
+	_, _ = s.syncSecuritySettings(s.auditSvc.GetSecuritySettings)
 	s.auditSvc.Record(user.Username, s.clientIP(r), "backup.restore", "snapshot",
 		fmt.Sprintf("nodes=%d inbounds=%d clients=%d certs=%d", report.Nodes, report.Inbounds, report.Clients, report.Certificates), true)
 	writeJSON(w, http.StatusOK, proto.APIEnvelope[*service.RestoreReport]{Success: true, Obj: report})

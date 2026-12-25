@@ -522,6 +522,9 @@ export interface NotificationSettings {
 export interface SecuritySettings {
   panelBasePath: string;
   panelBasePathLocked?: boolean;
+  dockerProxyMode?: 'none' | 'gateway' | 'subnet';
+  readonly dockerGateway?: string;
+  readonly dockerSubnet?: string;
   subPath: string;
   subPathLocked?: boolean;
   subBaseUrl: string;

@@ -16,6 +16,10 @@ import (
 const (
 	securitySettingsKey = "security_settings"
 	DefaultSubPath      = "/sub"
+
+	DockerProxyNone    = "none"
+	DockerProxyGateway = "gateway"
+	DockerProxySubnet  = "subnet"
 )
 
 type SecuritySettings struct {
@@ -26,6 +30,7 @@ type SecuritySettings struct {
 	SubBaseURL          string `json:"subBaseUrl"`
 	SubRateLimitPerMin  int    `json:"subRateLimitPerMin"`
 	SubLogEnabled       bool   `json:"subLogEnabled"`
+	DockerProxyMode     string `json:"dockerProxyMode,omitempty"`
 }
 
 type AuditService struct {
@@ -127,7 +132,12 @@ func defaultSecuritySettings() SecuritySettings {
 		SubPath:            DefaultSubPath,
 		SubRateLimitPerMin: 30,
 		SubLogEnabled:      true,
+		DockerProxyMode:    DockerProxyNone,
 	}
+}
+
+func validDockerProxyMode(mode string) bool {
+	return mode == DockerProxyNone || mode == DockerProxyGateway || mode == DockerProxySubnet
 }
 
 func NormalizeSubPath(raw string) (string, error) {
@@ -205,7 +215,10 @@ func (s *AuditService) GetSecuritySettings() (SecuritySettings, error) {
 		return cfg, err
 	}
 	if strings.TrimSpace(row.Value) != "" {
-		_ = json.Unmarshal([]byte(row.Value), &cfg)
+		if err := json.Unmarshal([]byte(row.Value), &cfg); err != nil {
+			// Corrupt settings must not implicitly enable proxy trust.
+			cfg.DockerProxyMode = DockerProxyNone
+		}
 	}
 	if normBase, berr := NormalizePanelBasePath(cfg.PanelBasePath); berr == nil {
 		cfg.PanelBasePath = normBase
@@ -219,6 +232,9 @@ func (s *AuditService) GetSecuritySettings() (SecuritySettings, error) {
 	}
 	if cfg.SubRateLimitPerMin < 0 {
 		cfg.SubRateLimitPerMin = 0
+	}
+	if !validDockerProxyMode(cfg.DockerProxyMode) {
+		cfg.DockerProxyMode = DockerProxyNone
 	}
 	return cfg, nil
 }
@@ -246,6 +262,17 @@ func (s *AuditService) UpdateSecuritySettings(in SecuritySettings) (SecuritySett
 	if rateLimit < 0 || rateLimit > 10000 {
 		return SecuritySettings{}, errors.New("subRateLimitPerMin must be between 0 and 10000")
 	}
+	if in.DockerProxyMode == "" {
+		// Older clients omit this setting. Preserve the saved choice.
+		prev, err := s.GetSecuritySettings()
+		if err != nil {
+			return SecuritySettings{}, err
+		}
+		in.DockerProxyMode = prev.DockerProxyMode
+	}
+	if !validDockerProxyMode(in.DockerProxyMode) {
+		return SecuritySettings{}, errors.New("dockerProxyMode must be none, gateway or subnet")
+	}
 
 	next := SecuritySettings{
 		PanelBasePath:      normBase,
@@ -253,6 +280,7 @@ func (s *AuditService) UpdateSecuritySettings(in SecuritySettings) (SecuritySett
 		SubBaseURL:         subBase,
 		SubRateLimitPerMin: rateLimit,
 		SubLogEnabled:      in.SubLogEnabled,
+		DockerProxyMode:    in.DockerProxyMode,
 	}
 	raw, err := json.Marshal(next)
 	if err != nil {

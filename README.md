@@ -177,8 +177,8 @@ bash /tmp/mcui-install.sh install
    # 可选：仅在数据库首次初始化时生效，不设置则随机生成
    # MCUI_ADMIN_USER=自定义用户名
    # MCUI_ADMIN_PASS=自定义密码
-   # 通过宿主机反代（Caddy/Nginx/cloudflared）或同网段反代容器转发时，需加入受信任代理网段
-   # MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
+   # 可选：反代容器使用固定 IP 时，可单独信任该 IP（请替换示例地址）
+   # MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.18.0.5
    ```
 
 3. 拉取镜像并启动主控面板（在 `compose.yaml` 所在目录可省略 `-f compose.yaml`）：
@@ -211,13 +211,14 @@ bash /tmp/mcui-install.sh install
 
 > [!IMPORTANT]
 > - 首次初始化若未设置管理员环境变量，将随机生成 **8 位用户名**与 **12 位密码**并仅在启动日志中输出一次（`docker compose logs master`），请及时登录修改；升级镜像不会覆盖已有账号。
-> - 经宿主机反代（Caddy / Nginx / `cloudflared`）或反代容器访问时，请务必将网关 IP 或 Docker 桥接网段（如 `172.16.0.0/12`）加入 `MCUI_TRUSTED_PROXIES`。
+> - 主控 Docker 镜像默认不自动信任网关或网段。宿主机反代（Caddy、Nginx 或 cloudflared）经 IPv4 桥接网关访问时，确认仅可信反代使用该来源后，可选「加入网关」。在「系统设置 → 账号与安全」（`/settings?tab=security`）可选择「否」「加入网关」或「加入网段」，保存即生效。选择「否」仅关闭自动追加，`MCUI_TRUSTED_PROXIES` 或 `-trusted-proxies` 配置的条目始终保留。
+> - 只有整个网段均可信时才选择「加入网段」。如果直连请求也显示为来自网关，请选择「否」并仅信任实际反代的 IP，以免客户端伪造转发头。
 
 <details>
 <summary><strong>展开查看 Docker 部署注意事项与排障说明</strong></summary>
 
 - **数据与网络**：数据库保存在 Docker 命名卷 `mcui-data` 中，重建或升级容器不会丢失数据；停止服务可执行 `docker compose -f compose.yaml down`。请确保节点服务器能通过 HTTPS 域名访问面板。
-- **反向代理 / Cloudflare Tunnel 信任网段**：`compose.yaml` 默认仅信任 `MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128`。转发流量进入容器后，主控看到的来源 IP 为 Docker 桥接网关或反代容器 IP（如 `172.17.0.1`、`172.18.0.x`）。若未将其加入受信任代理，主控会忽略 `X-Forwarded-Proto: https`，导致 `/install-agent.sh` 写入 `http://` 地址；经过 Cloudflare 等强制 HTTPS 跳转的网关时，301 重定向会把 `POST /api/agent/enroll` 转为 `GET`，引发 Agent 报错 `WARN enrollment pending err="enroll rejected: endpoint not found"`。更新 `.env` 并重启容器后，可用 `curl -fsSL https://面板域名/install-agent.sh | grep DEFAULT_MASTER_URL` 确认输出为 `https://`；已安装的 Agent 需将 `/etc/mcui-agent/agent.json` 中的 `masterUrl` 改为 `https://` 并重启 `mcui-agent`（或安装时显式传入 `--master https://面板域名`）。
+- **反向代理 / Cloudflare Tunnel** 如果反代运行在另一个容器中，建议把它的固定 IP 加入 `MCUI_TRUSTED_PROXIES` 并重新创建主控容器。旧镜像没有上述选项、网关未识别或反代位于其他网络时，也可这样配置。主控忽略不受信来源的 `X-Forwarded-Proto`，可能导致安装脚本生成 HTTP 地址，Agent 注册时因 HTTPS 重定向报 `enroll rejected: endpoint not found`。用 `curl -fsSL https://面板域名/install-agent.sh | grep DEFAULT_MASTER_URL` 确认地址为 `https://`。已安装的 Agent 需同步修改 `/etc/mcui-agent/agent.json` 的 `masterUrl` 并重启 `mcui-agent`。
 - **数据目录权限**：入口脚本 [`docker-entrypoint.sh`](docker-entrypoint.sh) 会在需要时自动将 `/data` 属主修正为 `10001:10001`，再通过 `su-exec` 降权以非特权用户运行 `mcui-master`，兼容默认命名卷和宿主机目录挂载（如 `./data:/data`）。若使用不支持容器内 `chown` 的存储（如开启 `root_squash` 的 NFS）仍报无写入权限，可在 `compose.yaml` 中临时设置 `user: "0:0"` 与 `entrypoint: ["./mcui-master"]`，或预先在宿主机将目录属主设为 `10001:10001` 并以 `user: "10001:10001"` 启动。
 - **自建 / Fork 发布提示**：从 Fork 仓库首次将镜像发布到 GHCR 后，需在 GitHub Packages 设置中将 `mcui` 镜像设为 **Public**，服务器方可免登录拉取。
 
