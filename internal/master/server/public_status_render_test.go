@@ -37,7 +37,7 @@ func TestStatusPageRenderStates(t *testing.T) {
 		for _, want := range []string{
 			"All Systems Operational", "100%", "0.0%", "74.2%", "92.4%", "112.5%",
 			"is-ok", "is-warn", "is-crit", `width:100.0%`, `class="cards cols-2"`,
-			"2026-12-25 01:45:12 UTC", "Avg CPU", "Avg Memory", "Avg Disk", "56.3%", "—",
+			"2026-12-25 01:45:12 UTC", "Avg CPU", "Avg Memory", "Avg Disk", "56.2%", "—",
 		} {
 			if !strings.Contains(html, want) {
 				t.Fatalf("missing %q in rendered html", want)

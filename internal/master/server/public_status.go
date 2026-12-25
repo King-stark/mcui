@@ -8,7 +8,6 @@ import (
 	"html/template"
 	"math"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/hurried9326/mcui/internal/master/model"
@@ -62,7 +61,6 @@ type statusPageData struct {
 	ShowDisk    bool
 	ShowMetrics bool
 	UpdatedAt   string
-	FaviconURL  template.URL
 	Summary     statusSummary
 	Rows        []statusViewRow
 }
@@ -94,20 +92,6 @@ func averageStatusMetric(sum float64, count int) *statusMetric {
 	}
 	avg := sum / float64(count)
 	return formatStatusMetric(&avg)
-}
-
-func statusFaviconURL(state string) template.URL {
-	colorA, colorB := "#10b981", "#059669"
-	switch state {
-	case "degraded":
-		colorA, colorB = "#f59e0b", "#d97706"
-	case "down":
-		colorA, colorB = "#f43f5e", "#e11d48"
-	case "empty":
-		colorA, colorB = "#3b82f6", "#2563eb"
-	}
-	svg := fmt.Sprintf(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%%' stop-color='%s'/><stop offset='100%%' stop-color='%s'/></linearGradient></defs><rect width='64' height='64' rx='16' fill='url(#g)'/><path d='M13 33h10l5-13 8 24 5-11h10' fill='none' stroke='#fff' stroke-width='5.5' stroke-linecap='round' stroke-linejoin='round'/></svg>`, colorA, colorB)
-	return template.URL("data:image/svg+xml," + url.PathEscape(svg))
 }
 
 func buildStatusPageData(cfg service.StatusSettings, rows []service.PublicStatusRow, english bool, now time.Time) statusPageData {
@@ -207,7 +191,6 @@ func buildStatusPageData(cfg service.StatusSettings, rows []service.PublicStatus
 		ShowDisk:    cfg.Disk,
 		ShowMetrics: cfg.CPU || cfg.Memory || cfg.Disk,
 		UpdatedAt:   now.UTC().Format("2006-01-02 15:04:05 UTC"),
-		FaviconURL:  statusFaviconURL(state),
 		Summary: statusSummary{
 			Total:        total,
 			Online:       onlineCount,
