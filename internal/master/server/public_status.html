@@ -4,34 +4,1053 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="60">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="{{.ColorScheme}}">
+{{if eq .Theme "system"}}<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7fb">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#090e17">{{else}}<meta name="theme-color" content="{{.ThemeColor}}">{{end}}
+<link rel="icon" type="image/svg+xml" href="{{.FaviconURL}}">
 <title>{{.Title}}</title>
 <style>
-:root {color-scheme:light dark;--muted:light-dark(#586476,#adbbcf);--line:light-dark(#dce4ec,#394451);--ok:light-dark(#057354,#60deb4);--down:light-dark(#ad3037,#ffa1a5)}
-.light {color-scheme:light}.dark {color-scheme:dark}
-body {background:light-dark(#f4f7fb,#121820);color:light-dark(#192538,#e5ecf6);font:16px/1.5 system-ui,sans-serif;margin:0}
-main {max-width:980px;padding:clamp(18px,5vw,64px);margin:auto;overflow-wrap:anywhere}
-header,article,section,aside {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header,section,article {justify-content:space-between}
-h1,h2 {margin:0;font-size:clamp(1.5rem,4vw,2.4rem)}h2 {font-size:1.05rem}a {color:inherit}
-p,aside {color:var(--muted);font-size:.9rem}p {margin:8px 0 28px}
-.cards,.list {display:grid;gap:12px}.cards {grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr))}
-article {background:light-dark(white,#1b2430);padding:18px;border:1px solid var(--line);border-radius:14px}
-section {flex:1;min-width:min(100%,200px)}.cards section {flex-basis:100%}
-b {font-size:.9rem;color:var(--down)}b.up {color:var(--ok)}aside {font-variant-numeric:tabular-nums}
+:root {
+  color-scheme: light;
+  --bg: #f5f7fb;
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --surface-hover: #f2f5fa;
+  --line: rgba(15, 23, 42, 0.08);
+  --line-strong: rgba(15, 23, 42, 0.14);
+  --text: #0f172a;
+  --text-soft: #334155;
+  --muted: #64748b;
+  --track: rgba(15, 23, 42, 0.075);
+  --ok: #059669;
+  --ok-bright: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.11);
+  --ok-border: rgba(16, 185, 129, 0.25);
+  --ok-glow: rgba(16, 185, 129, 0.10);
+  --warn: #d97706;
+  --warn-bright: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.12);
+  --warn-border: rgba(245, 158, 11, 0.28);
+  --warn-glow: rgba(245, 158, 11, 0.11);
+  --down: #dc2626;
+  --down-bright: #ef4444;
+  --down-soft: rgba(239, 68, 68, 0.10);
+  --down-border: rgba(239, 68, 68, 0.26);
+  --down-glow: rgba(239, 68, 68, 0.10);
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.09);
+  --accent-glow: rgba(37, 99, 235, 0.09);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.025);
+  --shadow-md: 0 12px 32px -16px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.03);
+  --shadow-hover: 0 14px 30px -18px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --seg-active-shadow: 0 1px 2px rgba(15, 23, 42, 0.09);
+  --state-color: var(--ok);
+  --state-bright: var(--ok-bright);
+  --state-soft: var(--ok-soft);
+  --state-border: var(--ok-border);
+  --state-glow: var(--ok-glow);
+}
+
+@media (prefers-color-scheme: dark) {
+  html.system {
+    color-scheme: dark;
+    --bg: #090e17;
+    --surface: #111827;
+    --surface-subtle: #151e30;
+    --surface-hover: #182235;
+    --line: rgba(148, 163, 184, 0.12);
+    --line-strong: rgba(148, 163, 184, 0.22);
+    --text: #f1f5f9;
+    --text-soft: #cbd5e1;
+    --muted: #94a3b8;
+    --track: rgba(148, 163, 184, 0.14);
+    --ok: #34d399;
+    --ok-bright: #10b981;
+    --ok-soft: rgba(16, 185, 129, 0.15);
+    --ok-border: rgba(52, 211, 153, 0.28);
+    --ok-glow: rgba(16, 185, 129, 0.13);
+    --warn: #fbbf24;
+    --warn-bright: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.15);
+    --warn-border: rgba(251, 191, 36, 0.30);
+    --warn-glow: rgba(245, 158, 11, 0.12);
+    --down: #f87171;
+    --down-bright: #ef4444;
+    --down-soft: rgba(239, 68, 68, 0.15);
+    --down-border: rgba(248, 113, 113, 0.30);
+    --down-glow: rgba(239, 68, 68, 0.13);
+    --accent: #60a5fa;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --accent-glow: rgba(59, 130, 246, 0.12);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow-md: 0 18px 40px -18px rgba(0, 0, 0, 0.62);
+    --shadow-hover: 0 18px 36px -18px rgba(0, 0, 0, 0.7);
+    --seg-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(148, 163, 184, 0.18);
+  }
+}
+
+html.dark {
+  color-scheme: dark;
+  --bg: #090e17;
+  --surface: #111827;
+  --surface-subtle: #151e30;
+  --surface-hover: #182235;
+  --line: rgba(148, 163, 184, 0.12);
+  --line-strong: rgba(148, 163, 184, 0.22);
+  --text: #f1f5f9;
+  --text-soft: #cbd5e1;
+  --muted: #94a3b8;
+  --track: rgba(148, 163, 184, 0.14);
+  --ok: #34d399;
+  --ok-bright: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.15);
+  --ok-border: rgba(52, 211, 153, 0.28);
+  --ok-glow: rgba(16, 185, 129, 0.13);
+  --warn: #fbbf24;
+  --warn-bright: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.15);
+  --warn-border: rgba(251, 191, 36, 0.30);
+  --warn-glow: rgba(245, 158, 11, 0.12);
+  --down: #f87171;
+  --down-bright: #ef4444;
+  --down-soft: rgba(239, 68, 68, 0.15);
+  --down-border: rgba(248, 113, 113, 0.30);
+  --down-glow: rgba(239, 68, 68, 0.13);
+  --accent: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-glow: rgba(59, 130, 246, 0.12);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 18px 40px -18px rgba(0, 0, 0, 0.62);
+  --shadow-hover: 0 18px 36px -18px rgba(0, 0, 0, 0.7);
+  --seg-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(148, 163, 184, 0.18);
+}
+
+body.state-degraded {
+  --state-color: var(--warn);
+  --state-bright: var(--warn-bright);
+  --state-soft: var(--warn-soft);
+  --state-border: var(--warn-border);
+  --state-glow: var(--warn-glow);
+}
+
+body.state-down {
+  --state-color: var(--down);
+  --state-bright: var(--down-bright);
+  --state-soft: var(--down-soft);
+  --state-border: var(--down-border);
+  --state-glow: var(--down-glow);
+}
+
+body.state-empty {
+  --state-color: var(--accent);
+  --state-bright: var(--accent);
+  --state-soft: var(--accent-soft);
+  --state-border: var(--line-strong);
+  --state-glow: var(--accent-glow);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 420px at 50% -120px, var(--state-glow), transparent 72%),
+    radial-gradient(ellipse 50% 280px at 85% -40px, var(--accent-glow), transparent 70%);
+  background-repeat: no-repeat;
+  color: var(--text);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.shell {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 32px) clamp(28px, 5vw, 52px);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, var(--state-bright), var(--state-color));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px -10px var(--state-bright), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.brand-text {
+  min-width: 0;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 3vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.ctrl-btn:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.ctrl-btn:focus-visible,
+.lang-seg a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lang-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  box-shadow: var(--shadow-sm);
+}
+
+.lang-seg a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.lang-seg a:hover {
+  color: var(--text);
+}
+
+.lang-seg a.active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--seg-active-shadow);
+}
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--state-border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-md);
+  background-image: linear-gradient(125deg, var(--state-soft) 0%, transparent 52%);
+}
+
+.hero-top {
+  padding: 22px 24px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.hero-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.beacon {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.beacon::before,
+.beacon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--state-bright);
+}
+
+.beacon::before {
+  opacity: 0.42;
+  animation: pulse-ring 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(1); opacity: 0.45; }
+  70%, 100% { transform: scale(2.35); opacity: 0; }
+}
+
+.hero-title {
+  margin: 0;
+  font-size: clamp(1.1rem, 2.2vw, 1.32rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.hero-desc {
+  margin: 2px 0 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.hero-avail {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.hero-avail-value {
+  display: block;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--state-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-avail-label {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.strip-wrap {
+  padding: 0 24px 18px;
+}
+
+.strip {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+}
+
+.strip i {
+  flex: 1;
+  min-width: 3px;
+  border-radius: 999px;
+  background: var(--ok-bright);
+  opacity: 0.9;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.strip i.is-down {
+  background: var(--down-bright);
+}
+
+.strip i:hover {
+  transform: scaleY(1.35);
+  opacity: 1;
+}
+
+.avail-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.avail-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--state-bright), var(--state-color));
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 1px;
+  border-top: 1px solid var(--line);
+  background: var(--line);
+}
+
+.kpi {
+  padding: 13px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  background: var(--surface-subtle);
+}
+
+.kpi-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-val {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-val.is-ok { color: var(--ok); }
+.kpi-val.is-warn { color: var(--warn); }
+.kpi-val.is-crit,
+.kpi-val.is-down { color: var(--down); }
+
+.refresh-line {
+  height: 2px;
+  width: 100%;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.refresh-line span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--state-bright);
+  opacity: 0.45;
+  transform-origin: left center;
+  animation: countdown 60s linear forwards;
+}
+
+@keyframes countdown {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 2px;
+}
+
+.section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--text-soft);
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: var(--track);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+  background: var(--down-bright);
+}
+
+.dot.up {
+  background: var(--ok-bright);
+}
+
+.cards {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(285px, 100%), 1fr));
+}
+
+.cards.cols-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cards.cols-2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
+
+.node-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.node-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-hover);
+}
+
+.node-card.is-down {
+  border-color: var(--down-border);
+  background-image: linear-gradient(180deg, var(--down-soft) 0%, transparent 65px);
+}
+
+.node-card.is-down:hover {
+  border-color: var(--down-bright);
+}
+
+.node-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.38;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--down);
+  background: var(--down-soft);
+  border: 1px solid var(--down-border);
+}
+
+.status-pill.up {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+}
+
+.metrics-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin-top: auto;
+}
+
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.meter-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.meter-label {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.meter-val {
+  color: var(--text-soft);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-val.is-warn { color: var(--warn); }
+.meter-val.is-crit { color: var(--down); }
+
+.track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ok-bright);
+  transition: width 320ms ease;
+}
+
+.fill.is-warn { background: var(--warn-bright); }
+.fill.is-crit { background: var(--down-bright); }
+
+.metric-empty {
+  margin-top: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.node-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 20px;
+  flex-wrap: wrap;
+  transition: background-color 140ms ease;
+}
+
+.node-row + .node-row {
+  border-top: 1px solid var(--line);
+}
+
+.node-row:hover {
+  background: var(--surface-hover);
+}
+
+.node-row.is-down {
+  background: linear-gradient(90deg, var(--down-soft) 0%, transparent 45%);
+}
+
+.node-row.is-down:hover {
+  background: linear-gradient(90deg, var(--down-soft) 0%, var(--surface-hover) 55%);
+}
+
+.row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.row-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 14px;
+  flex: 1.6 1 330px;
+  align-items: center;
+}
+
+.row-note {
+  flex: 1.5 1 240px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+.empty-state {
+  padding: 52px 24px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px dashed var(--line-strong);
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.empty-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.empty-desc {
+  margin: 6px 0 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.foot {
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.foot-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.foot a {
+  color: var(--text-soft);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.foot a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .hero-top {
+    padding: 18px 18px 14px;
+  }
+  .hero-avail {
+    text-align: left;
+  }
+  .strip-wrap {
+    padding: 0 18px 16px;
+  }
+  .kpi {
+    padding: 12px 16px;
+  }
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .node-row {
+    align-items: flex-start;
+    padding: 14px 16px;
+  }
+  .row-main {
+    flex: 1 1 55%;
+  }
+  .row-metrics {
+    order: 3;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    padding-top: 4px;
+  }
+  .row-note {
+    order: 3;
+    flex: 1 1 100%;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beacon::before,
+  .refresh-line span {
+    animation: none;
+  }
+  .node-card,
+  .fill,
+  .strip i,
+  .ctrl-btn,
+  .lang-seg a {
+    transition: none;
+  }
+  .node-card:hover {
+    transform: none;
+  }
+}
 </style>
 </head>
-<body><main>
-<header><h1>{{.Title}}</h1><a href="{{if .English}}?lang=zh{{else}}?lang=en{{end}}">{{if .English}}中文{{else}}English{{end}}</a></header>
-<p>{{if .English}}Connection status · Refreshes every minute{{else}}节点连接状态 · 每分钟自动刷新{{end}}</p>
-<div class="{{.Layout}}">
-{{range .Rows}}
-<article>
-<section><h2>{{.Alias}}</h2>{{if .Online}}<b class="up">● {{if $.English}}Online{{else}}在线{{end}}</b>{{else}}<b>● {{if $.English}}Offline{{else}}离线{{end}}</b>{{end}}</section>
-{{if or .CPU .Memory .Disk}}<aside>
-{{with .CPU}}<span>CPU {{pct .}}</span>{{end}}
-{{with .Memory}}<span>{{if $.English}}Memory{{else}}内存{{end}} {{pct .}}</span>{{end}}
-{{with .Disk}}<span>{{if $.English}}Disk{{else}}磁盘{{end}} {{pct .}}</span>{{end}}
-</aside>{{end}}
-</article>
-{{else}}<p>{{if .English}}No servers to display{{else}}暂无可展示节点{{end}}</p>{{end}}
-</div></main></body></html>
+<body class="state-{{.Summary.State}}">
+<main class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 12h-4l-3 7-6-14-3 7H2"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <h1>{{.Title}}</h1>
+        <p class="subtitle">{{if .English}}Live connection status · Refreshes every 60 seconds{{else}}节点实时连接状态 · 每 60 秒自动刷新{{end}}</p>
+      </div>
+    </div>
+    <nav class="controls" aria-label="{{if .English}}Page controls{{else}}页面操作{{end}}">
+      <a class="ctrl-btn" href="{{if .English}}?lang=en{{else}}?lang=zh{{end}}" aria-label="{{if .English}}Refresh status{{else}}刷新状态{{end}}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+        </svg>
+        <span>{{if .English}}Refresh{{else}}刷新{{end}}</span>
+      </a>
+      <div class="lang-seg" role="group" aria-label="{{if .English}}Language{{else}}语言{{end}}">
+        <a href="?lang=zh"{{if not .English}} class="active" aria-current="true"{{end}}>中文</a>
+        <a href="?lang=en"{{if .English}} class="active" aria-current="true"{{end}}>EN</a>
+      </div>
+    </nav>
+  </header>
+
+  <section class="hero" aria-live="polite">
+    <div class="hero-top">
+      <div class="hero-status">
+        <span class="beacon" aria-hidden="true"></span>
+        <div>
+          <p class="hero-title">{{if eq .Summary.State "operational"}}{{if .English}}All Systems Operational{{else}}所有节点运行正常{{end}}{{else if eq .Summary.State "degraded"}}{{if .English}}Partial Outage{{else}}部分节点连接异常{{end}}{{else if eq .Summary.State "down"}}{{if .English}}Major Outage{{else}}所有节点当前离线{{end}}{{else}}{{if .English}}No Servers Published{{else}}暂无可展示节点{{end}}{{end}}</p>
+          <p class="hero-desc">{{if gt .Summary.Total 0}}{{if .English}}{{.Summary.Online}} of {{.Summary.Total}} servers online{{if gt .Summary.Offline 0}} · {{.Summary.Offline}} offline{{end}}{{else}}{{.Summary.Online}} / {{.Summary.Total}} 个节点在线{{if gt .Summary.Offline 0}} · {{.Summary.Offline}} 个离线{{end}}{{end}}{{else}}{{if .English}}Published servers will appear here once available{{else}}启用并发布的节点将在此处显示{{end}}{{end}}</p>
+        </div>
+      </div>
+      {{if gt .Summary.Total 0}}<div class="hero-avail">
+        <span class="hero-avail-value">{{.Summary.Availability}}</span>
+        <span class="hero-avail-label">{{if .English}}Online Rate{{else}}当前在线率{{end}}</span>
+      </div>{{end}}
+    </div>
+
+    {{if gt .Summary.Total 0}}
+    <div class="strip-wrap">
+      {{if .Summary.UseBarStrip}}<div class="strip" role="img" aria-label="{{if .English}}{{.Summary.Online}} online, {{.Summary.Offline}} offline{{else}}在线 {{.Summary.Online}} 个，离线 {{.Summary.Offline}} 个{{end}}">
+        {{range .Rows}}<i{{if not .Online}} class="is-down"{{end}} title="{{.Alias}} · {{if .Online}}{{if $.English}}Online{{else}}在线{{end}}{{else}}{{if $.English}}Offline{{else}}离线{{end}}{{end}}"></i>{{end}}
+      </div>{{else}}<div class="avail-track" role="progressbar" aria-valuenow="{{.Summary.Online}}" aria-valuemin="0" aria-valuemax="{{.Summary.Total}}">
+        <div class="avail-fill" style="width:{{.Summary.AvailWidth}}"></div>
+      </div>{{end}}
+    </div>
+
+    <div class="summary-grid">
+      <div class="kpi">
+        <span class="kpi-label">{{if .English}}Total Servers{{else}}节点总数{{end}}</span>
+        <span class="kpi-val">{{.Summary.Total}}</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">{{if .English}}Online{{else}}在线节点{{end}}</span>
+        <span class="kpi-val is-ok">{{.Summary.Online}}</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">{{if .English}}Offline{{else}}离线节点{{end}}</span>
+        <span class="kpi-val{{if gt .Summary.Offline 0}} is-down{{end}}">{{.Summary.Offline}}</span>
+      </div>
+      {{with .Summary.AvgCPU}}<div class="kpi">
+        <span class="kpi-label">{{if $.English}}Avg CPU{{else}}平均 CPU{{end}}</span>
+        <span class="kpi-val is-{{.Level}}">{{.Value}}</span>
+      </div>{{end}}
+      {{with .Summary.AvgMemory}}<div class="kpi">
+        <span class="kpi-label">{{if $.English}}Avg Memory{{else}}平均内存{{end}}</span>
+        <span class="kpi-val is-{{.Level}}">{{.Value}}</span>
+      </div>{{end}}
+      {{with .Summary.AvgDisk}}<div class="kpi">
+        <span class="kpi-label">{{if $.English}}Avg Disk{{else}}平均磁盘{{end}}</span>
+        <span class="kpi-val is-{{.Level}}">{{.Value}}</span>
+      </div>{{end}}
+    </div>
+    {{end}}
+    <div class="refresh-line" aria-hidden="true"><span></span></div>
+  </section>
+
+  {{if .Rows}}
+  <div class="section-head">
+    <h2 class="section-title">{{if .English}}Servers{{else}}节点列表{{end}}<span class="count-pill">{{.Summary.Total}}</span></h2>
+    <div class="legend" aria-hidden="true">
+      <span><i class="dot up"></i>{{if .English}}Online{{else}}在线{{end}}</span>
+      <span><i class="dot"></i>{{if .English}}Offline{{else}}离线{{end}}</span>
+    </div>
+  </div>
+
+  {{if eq .Layout "list"}}
+  <div class="list">
+    {{range .Rows}}
+    <article class="node-row{{if not .Online}} is-down{{end}}">
+      <div class="row-main">
+        <span class="dot{{if .Online}} up{{end}}" aria-hidden="true"></span>
+        <h2>{{.Alias}}</h2>
+      </div>
+      {{if $.ShowMetrics}}
+        {{if and .Online .HasFreshData}}
+        <div class="row-metrics">
+          {{if $.ShowCPU}}<div class="meter">
+            <div class="meter-row"><span class="meter-label">CPU</span><span class="meter-val{{with .CPU}} is-{{.Level}}{{end}}">{{if .CPU}}{{.CPU.Value}}{{else}}—{{end}}</span></div>
+            <div class="track"{{with .CPU}} role="progressbar" aria-label="CPU" aria-valuenow="{{.Numeric}}" aria-valuemin="0" aria-valuemax="100"{{end}}><div class="fill{{with .CPU}} is-{{.Level}}{{end}}" style="width:{{if .CPU}}{{.CPU.Width}}{{else}}0%{{end}}"></div></div>
+          </div>{{end}}
+          {{if $.ShowMemory}}<div class="meter">
+            <div class="meter-row"><span class="meter-label">{{if $.English}}Memory{{else}}内存{{end}}</span><span class="meter-val{{with .Memory}} is-{{.Level}}{{end}}">{{if .Memory}}{{.Memory.Value}}{{else}}—{{end}}</span></div>
+            <div class="track"{{with .Memory}} role="progressbar" aria-label="{{if $.English}}Memory{{else}}内存{{end}}" aria-valuenow="{{.Numeric}}" aria-valuemin="0" aria-valuemax="100"{{end}}><div class="fill{{with .Memory}} is-{{.Level}}{{end}}" style="width:{{if .Memory}}{{.Memory.Width}}{{else}}0%{{end}}"></div></div>
+          </div>{{end}}
+          {{if $.ShowDisk}}<div class="meter">
+            <div class="meter-row"><span class="meter-label">{{if $.English}}Disk{{else}}磁盘{{end}}</span><span class="meter-val{{with .Disk}} is-{{.Level}}{{end}}">{{if .Disk}}{{.Disk.Value}}{{else}}—{{end}}</span></div>
+            <div class="track"{{with .Disk}} role="progressbar" aria-label="{{if $.English}}Disk{{else}}磁盘{{end}}" aria-valuenow="{{.Numeric}}" aria-valuemin="0" aria-valuemax="100"{{end}}><div class="fill{{with .Disk}} is-{{.Level}}{{end}}" style="width:{{if .Disk}}{{.Disk.Width}}{{else}}0%{{end}}"></div></div>
+          </div>{{end}}
+        </div>
+        {{else}}<div class="row-note">{{if .Online}}{{if $.English}}Awaiting fresh metrics{{else}}等待最新指标上报{{end}}{{else}}{{if $.English}}Offline · Metrics unavailable{{else}}节点离线 · 指标暂不可用{{end}}{{end}}</div>{{end}}
+      {{end}}
+      <span class="status-pill{{if .Online}} up{{end}}"><i class="dot{{if .Online}} up{{end}}" aria-hidden="true"></i>{{if .Online}}{{if $.English}}Online{{else}}在线{{end}}{{else}}{{if $.English}}Offline{{else}}离线{{end}}{{end}}</span>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="cards{{if .Summary.GridClass}} {{.Summary.GridClass}}{{end}}">
+    {{range .Rows}}
+    <article class="node-card{{if not .Online}} is-down{{end}}">
+      <div class="node-head">
+        <h2>{{.Alias}}</h2>
+        <span class="status-pill{{if .Online}} up{{end}}"><i class="dot{{if .Online}} up{{end}}" aria-hidden="true"></i>{{if .Online}}{{if $.English}}Online{{else}}在线{{end}}{{else}}{{if $.English}}Offline{{else}}离线{{end}}{{end}}</span>
+      </div>
+      {{if $.ShowMetrics}}
+        {{if and .Online .HasFreshData}}
+        <div class="metrics-grid">
+          {{if $.ShowCPU}}<div class="meter">
+            <div class="meter-row"><span class="meter-label">CPU</span><span class="meter-val{{with .CPU}} is-{{.Level}}{{end}}">{{if .CPU}}{{.CPU.Value}}{{else}}—{{end}}</span></div>
+            <div class="track"{{with .CPU}} role="progressbar" aria-label="CPU" aria-valuenow="{{.Numeric}}" aria-valuemin="0" aria-valuemax="100"{{end}}><div class="fill{{with .CPU}} is-{{.Level}}{{end}}" style="width:{{if .CPU}}{{.CPU.Width}}{{else}}0%{{end}}"></div></div>
+          </div>{{end}}
+          {{if $.ShowMemory}}<div class="meter">
+            <div class="meter-row"><span class="meter-label">{{if $.English}}Memory{{else}}内存{{end}}</span><span class="meter-val{{with .Memory}} is-{{.Level}}{{end}}">{{if .Memory}}{{.Memory.Value}}{{else}}—{{end}}</span></div>
+            <div class="track"{{with .Memory}} role="progressbar" aria-label="{{if $.English}}Memory{{else}}内存{{end}}" aria-valuenow="{{.Numeric}}" aria-valuemin="0" aria-valuemax="100"{{end}}><div class="fill{{with .Memory}} is-{{.Level}}{{end}}" style="width:{{if .Memory}}{{.Memory.Width}}{{else}}0%{{end}}"></div></div>
+          </div>{{end}}
+          {{if $.ShowDisk}}<div class="meter">
+            <div class="meter-row"><span class="meter-label">{{if $.English}}Disk{{else}}磁盘{{end}}</span><span class="meter-val{{with .Disk}} is-{{.Level}}{{end}}">{{if .Disk}}{{.Disk.Value}}{{else}}—{{end}}</span></div>
+            <div class="track"{{with .Disk}} role="progressbar" aria-label="{{if $.English}}Disk{{else}}磁盘{{end}}" aria-valuenow="{{.Numeric}}" aria-valuemin="0" aria-valuemax="100"{{end}}><div class="fill{{with .Disk}} is-{{.Level}}{{end}}" style="width:{{if .Disk}}{{.Disk.Width}}{{else}}0%{{end}}"></div></div>
+          </div>{{end}}
+        </div>
+        {{else}}<div class="metric-empty">{{if .Online}}{{if $.English}}Awaiting fresh metrics{{else}}等待最新指标上报{{end}}{{else}}{{if $.English}}Offline · Metrics unavailable{{else}}节点离线 · 指标暂不可用{{end}}{{end}}</div>{{end}}
+      {{end}}
+    </article>
+    {{end}}
+  </div>
+  {{end}}
+  {{else}}
+  <div class="empty-state">
+    <div class="empty-icon" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="4" width="20" height="6" rx="2"/><rect x="2" y="14" width="20" height="6" rx="2"/><circle cx="6" cy="7" r="1"/><circle cx="6" cy="17" r="1"/>
+      </svg>
+    </div>
+    <p class="empty-title">{{if .English}}No servers to display{{else}}暂无可展示节点{{end}}</p>
+    <p class="empty-desc">{{if .English}}No enabled servers are currently published on this status page.{{else}}当前尚未发布任何已启用的节点。{{end}}</p>
+  </div>
+  {{end}}
+
+  <footer class="foot">
+    <span>{{if .English}}Snapshot {{else}}数据快照 {{end}}<span class="mono">{{.UpdatedAt}}</span></span>
+    <div class="foot-right">
+      <span>{{if .English}}Auto-refreshes every 60s{{else}}每 60 秒自动刷新{{end}}</span>
+      <a href="{{if .English}}?lang=en{{else}}?lang=zh{{end}}">{{if .English}}Refresh now{{else}}立即刷新{{end}}</a>
+    </div>
+  </footer>
+</main>
+</body>
+</html>

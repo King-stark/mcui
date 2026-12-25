@@ -49,8 +49,9 @@ export default function StatusSettingsPanel() {
             { value: 'system', label: tx('跟随系统', 'System') }, { value: 'light', label: tx('浅色', 'Light') }, { value: 'dark', label: tx('深色', 'Dark') },
           ]} /></Form.Item>
         </div>
-        <Space wrap>
-          {(['cpu', 'memory', 'disk'] as const).map((key) => <Form.Item key={key} name={key} valuePropName="checked">
+        <Typography.Paragraph strong style={{ marginBottom: 8 }}>{tx('公开指标', 'Public metrics')}</Typography.Paragraph>
+        <Space wrap size="middle" style={{ marginBottom: 16 }}>
+          {(['cpu', 'memory', 'disk'] as const).map((key) => <Form.Item key={key} name={key} valuePropName="checked" style={{ marginBottom: 0 }}>
             <Checkbox>{{ cpu: 'CPU %', memory: tx('内存 %', 'Memory %'), disk: tx('磁盘 %', 'Disk %') }[key]}</Checkbox>
           </Form.Item>)}
         </Space>
@@ -66,6 +67,7 @@ export default function StatusSettingsPanel() {
                 <Input maxLength={48} placeholder={tx('公开别名', 'Public alias')} />
               </Form.Item>
               <Space><Button disabled={!name || save.isPending} onClick={() => move(name, name - 1)}>{tx('上移', 'Move up')}</Button>
+                <Button disabled={name === fields.length - 1 || save.isPending} onClick={() => move(name, name + 1)}>{tx('下移', 'Move down')}</Button>
                 <Button danger onClick={() => remove(name)}>{tx('移除', 'Remove')}</Button></Space>
             </div>)}
             <Button type="dashed" onClick={() => add()} disabled={fields.length >= 100 || save.isPending}>{tx('添加节点', 'Add server')}</Button>

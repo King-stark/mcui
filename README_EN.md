@@ -93,7 +93,7 @@ flowchart LR
   - **Subscriptions** supports region, protocol and name filters, sorting, ordered regex renames, regional flags, Clash / Mihomo and sing-box templates, and Clash YAML overrides. Use groups to bulk-select inbounds when editing a client. Groups do not automatically grant access.
   - Explicitly select `?format=surge`, `?format=loon` or `?format=qx` for compatible node lists without rules or policy groups. Auto-detection is unchanged.
 - **Observability, Backups & Security Hardening**
-  - **Public status page**: Off by default. Publish selected server aliases and connectivity at `/status?lang=en`, with optional utilization percentages, ordering, layout and theme controls.
+  - **Public status page**: Off by default. Publish selected server aliases, ordering (move up/down), optional metrics, layout and theme at `/status?lang=en`, featuring a health summary banner, segmented node strip, threshold-colored metric bars and UTC snapshot timestamp with zero external dependencies.
   - **Overview action items**: Filter offline nodes, core errors, quota warnings, expiring clients and certificate issues. Jump directly to the affected node, client or certificate.
   - **Server inventory**: Manage regions, tags, providers, billing, renewal dates and monthly host traffic budgets. View action items or enable renewal and quota notifications. Budgets do not suspend service.
   - **Performance history**: View CPU, memory, disk and network rate charts in node details and configure global retention (1–365 days).
