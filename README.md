@@ -91,7 +91,7 @@ flowchart LR
   - 支持按入站独立设置 VLESS **`FlowOverride`** 流控覆盖，以及按日 / 周 / 月自动周期重置流量。
   - 支持 **按入站配置多条 Host 覆写规则**（支持多入口地址、独立端口、SNI、Header、Path、ALPN 及按格式过滤），入站自定义排序直通订阅输出顺序。
   - 聚合订阅默认路径为 `/sub/{subId}`，支持自定义订阅子路径（`-sub-path` / `MCUI_SUB_PATH` 或面板设置）、独立订阅域名/端口（`-sub-addr` / `MCUI_SUB_ADDR`）、浏览器直开中英双语状态页、按请求头自动判断返回格式、SubID 一键重置、访问限流与访问日志，并支持单节点标准链接与 Clash（Mihomo）YAML 配置切换。
-  - **订阅中心**支持按地区、协议和名称筛选、排序、多条正则顺序改名、地区标记、Clash / Mihomo 与 sing-box 模板，以及 Clash YAML 覆写。分组不自动授权；在客户端编辑页可按分组批量选中入站。
+  - **订阅中心**支持按地区、协议和名称筛选、排序、多条正则顺序改名、地区标记、Clash / Mihomo 与 sing-box 模板，以及 Clash YAML 覆写（含可选 `sniffer` 和 `dns.fake-ip-filter`，见[配置示例](docs/technical-reference.md#clash--mihomo-自定义覆写)）。分组不自动授权；在客户端编辑页可按分组批量选中入站。
   - 选择 `?format=surge`、`?format=loon` 或 `?format=qx` 可导出兼容节点列表（不含规则或策略组）。仅显式选择时生效，不改变原有自动识别。
 - **运维可观测性、备份迁移与生态安全加固**
   - **[公开状态页](docs/technical-reference.md#公开状态页)**：默认关闭。在设置中指定公开节点、别名、可见指标、排序（支持上移/下移）、布局和主题；开启后通过 `/status` 访问，展示健康状态总览、在线分段条、阈值着色指标进度条与 UTC 快照时间，无外部资源依赖。

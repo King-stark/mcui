@@ -121,7 +121,7 @@ export default function ClashRoutingEditor({ options, onChange }: {
     {/(?:^|[\n{,])\s*rules\s*:/.test(options.clashOverride) && <Alert type="warning" showIcon title={tx('YAML 中的 rules 会替换所有分流规则和兜底。只想追加请改用 prepend-rules。', 'YAML rules replaces all routing rules and the catch-all. Use prepend-rules to add instead.')} />}
     <Collapse defaultActiveKey={options.clashOverride ? ['yaml'] : []} items={[{ key: 'yaml', label: tx('高级覆写 · YAML', 'Advanced override · YAML'), children:
       <Form.Item label={tx('Clash / Mihomo 自定义覆写（YAML）', 'Clash / Mihomo override (YAML)')} htmlFor="sc-override"
-        extra={tx('最多 16 KiB。prepend-rules 最先匹配；rules 完全替换。可引用上方规则集与策略组，Proxy 表示模板主组。', 'Max 16 KiB. prepend-rules runs first; rules replaces all. Reference the above sets and groups; Proxy means the main group.')}>
+        extra={tx('最多 16 KiB。支持 sniffer（TLS/HTTP/QUIC）与 dns.fake-ip-filter（最多 256 个域名）。prepend-rules 最先匹配；rules 完全替换。可引用上方规则集与策略组，Proxy 表示模板主组。', 'Max 16 KiB. Supports sniffer (TLS/HTTP/QUIC) and dns.fake-ip-filter (up to 256 domains). prepend-rules runs first; rules replaces all. Reference the above sets and groups; Proxy means the main group.')}>
         <Input.TextArea id="sc-override" className="mono" autoSize={{ minRows: 4, maxRows: 14 }} spellCheck={false}
           placeholder={'prepend-rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT'} value={options.clashOverride} onChange={e => onChange({ clashOverride: e.target.value })} />
       </Form.Item> }]} />

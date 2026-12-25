@@ -1,6 +1,7 @@
 package sub
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -71,6 +72,40 @@ prepend-rules:
 	}
 }
 
+func TestClashSnifferAndFilter(t *testing.T) {
+	raw := `sniffer:
+  enable: true
+  parse-pure-ip: true
+  force-dns-mapping: false
+  override-destination: false
+  sniff:
+    TLS: {ports: [443, 8443]}
+    HTTP: {ports: [1, 80, 65535]}
+    QUIC: {ports: [443]}
+dns:
+  enhanced-mode: fake-ip
+  fake-ip-filter: ['*.lan', '+.local', time.example.org]`
+	if err := validateClashOverride(raw); err != nil {
+		t.Fatal(err)
+	}
+	rendered := BuildClashYAML(&SubscriptionBundle{ClashOverride: raw}, nil)
+	var want, got map[string]any
+	if err := yaml.Unmarshal([]byte(raw), &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal([]byte(rendered), &got); err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range want {
+		if !reflect.DeepEqual(value, got[key]) {
+			t.Errorf("%s: got %v, want %v", key, got[key], value)
+		}
+	}
+	if err := validateClashOverride("dns: {fake-ip-filter: [" + strings.Repeat("a.lan,", 256) + "]}"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestClashOverrideRejectsAndIgnoresInvalidInput(t *testing.T) {
 	bundle := &SubscriptionBundle{}
 	base := BuildClashYAML(bundle, nil)
@@ -82,6 +117,14 @@ func TestClashOverrideRejectsAndIgnoresInvalidInput(t *testing.T) {
 		"proxies: []", "proxy-groups: []", "rule-providers: {}", "proxy-providers: {}", "script: {}", "allow-lan: true",
 		"mode: global\nexternal-controller: 0.0.0.0:9090", "external-ui: /tmp/ui", "listeners: []", "tun: {enable: true}",
 		"dns: {listen: ':53'}", "dns: {nameserver: [file:///tmp/dns]}", "dns: {enable: 1}", "dns: {nameserver: 1.1.1.1}",
+		"sniffer: {}", "sniffer: {enable: 'true'}", "sniffer: {sniff: {}}", "sniffer: {skip-domain: [test]}",
+		"sniffer: {sniff: {SSH: {ports: [22]}}}", "sniffer: {sniff: {HTTP: {ports: [], extra: true}}}",
+		"sniffer: {sniff: {TLS: {ports: [443], extra: true}}}", "sniffer: {sniff: {TLS: {ports: [443], ports: [80]}}}",
+		"sniffer: {sniff: {TLS: {ports: [0]}}}", "sniffer: {sniff: {QUIC: {ports: [65536]}}}",
+		"sniffer: {sniff: {HTTP: {ports: ['80']}}}", "sniffer: {sniff: {HTTP: {ports: []}}}",
+		"dns: {fake-ip-filter: [true]}", "dns: {fake-ip-filter: []}", "dns: {fake-ip-filter: ['geosite:cn']}",
+		"dns: {fake-ip-filter: ['*.bad..org']}", "dns: {fake-ip-filter: ['+.*.bad']}", "dns: {fake-ip-filter: [127.0.0.1]}",
+		"dns: {fake-ip-filter: [" + strings.Repeat("a", 64) + ".net]}", "dns: {fake-ip-filter: [" + strings.Repeat("a.lan,", 257) + "]}",
 		"hosts: {example.org: {path: bad}}", "hosts: {local: [127.0.0.1, invalid]}",
 		"rules: []", "rules: MATCH,DIRECT", "rules: [1]", `rules: ['MATCH,DIRECT', 'MATCH,REJECT']`,
 		`prepend-rules: ['MATCH,DIRECT']`, `rules: ['SCRIPT,x,DIRECT']`, `rules: ['RULE-SET,x,REJECT']`,

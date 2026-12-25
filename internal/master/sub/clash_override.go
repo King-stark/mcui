@@ -63,6 +63,20 @@ func parseClashOverride(raw string, providers map[string]ruleProvider) (clashOve
 				o.rules = append(o.rules, rule)
 			}
 			delete(o.settings, key)
+		} else if key == "sniffer" {
+			if err := validateClashSniffer(value); err != nil {
+				return clashOverride{}, err
+			}
+		} else if key == "dns" {
+			dns, _ := value.(map[string]any)
+			if len(dns) == 0 {
+				return clashOverride{}, fmt.Errorf("clashOverride.dns requires a nonempty mapping")
+			}
+			for field, setting := range dns {
+				if !validClashDNS(field, setting) {
+					return clashOverride{}, fmt.Errorf("unsupported or invalid clashOverride.dns.%s", field)
+				}
+			}
 		} else if !validClashSetting(key, value) {
 			return clashOverride{}, fmt.Errorf("unsupported or invalid clashOverride field %q", key)
 		}
@@ -71,9 +85,9 @@ func parseClashOverride(raw string, providers map[string]ruleProvider) (clashOve
 }
 
 // Check before Decode so aliases can never expand. The deepest supported value
-// is a string in a DNS or hosts list. Bound duplicate-key checking as well.
+// is sniffer.sniff.TLS.ports[0]. Bound duplicate-key checking as well.
 func simpleClashYAML(n *yaml.Node, depth int) bool {
-	if depth > 3 || len(n.Content) > 512 || n.Anchor != "" || n.Kind == yaml.AliasNode || n.Style&yaml.TaggedStyle != 0 {
+	if depth > 5 || len(n.Content) > 512 || n.Anchor != "" || n.Kind == yaml.AliasNode || n.Style&yaml.TaggedStyle != 0 {
 		return false
 	}
 	for i, child := range n.Content {
@@ -99,14 +113,10 @@ func validClashSetting(key string, v any) bool {
 	case "mixed-port", "port", "socks-port":
 		port, _ := v.(int)
 		return port > 0 && port <= 65535
-	case "dns", "hosts":
+	case "hosts":
 		fields, _ := v.(map[string]any)
 		for name, value := range fields {
-			if key == "dns" {
-				if !validClashDNS(name, value) {
-					return false
-				}
-			} else if !clashHost.MatchString(name) || !(clashIP(value) || clashList(value, clashIP)) {
+			if !clashHost.MatchString(name) || !(clashIP(value) || clashList(value, clashIP)) {
 				return false
 			}
 		}
@@ -133,6 +143,59 @@ func clashList(v any, valid func(any) bool) bool {
 	return len(items) > 0
 }
 
+func validateClashSniffer(v any) error {
+	fields, _ := v.(map[string]any)
+	if len(fields) == 0 {
+		return fmt.Errorf("clashOverride.sniffer requires a nonempty mapping")
+	}
+	for name, value := range fields {
+		switch name {
+		case "enable", "parse-pure-ip", "force-dns-mapping", "override-destination":
+			if _, ok := value.(bool); !ok {
+				return fmt.Errorf("clashOverride.sniffer.%s must be boolean", name)
+			}
+		case "sniff":
+			protocols, _ := value.(map[string]any)
+			if len(protocols) == 0 {
+				return fmt.Errorf("clashOverride.sniffer.sniff requires TLS, HTTP or QUIC")
+			}
+			for protocol, config := range protocols {
+				if protocol != "TLS" && protocol != "HTTP" && protocol != "QUIC" {
+					return fmt.Errorf("unsupported clashOverride.sniffer.sniff protocol %q", protocol)
+				}
+				options, _ := config.(map[string]any)
+				if len(options) != 1 || !clashList(options["ports"], func(v any) bool {
+					port, _ := v.(int)
+					return port >= 1 && port <= 65535
+				}) {
+					return fmt.Errorf("clashOverride.sniffer.sniff.%s accepts only ports: a nonempty list of integers 1-65535", protocol)
+				}
+			}
+		default:
+			return fmt.Errorf("unsupported clashOverride.sniffer field %q", name)
+		}
+	}
+	return nil
+}
+
+var dnsLabel = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+
+func clashFilterDomain(v any) bool {
+	host, _ := v.(string)
+	if strings.HasPrefix(host, "*.") || strings.HasPrefix(host, "+.") {
+		host = host[2:]
+	}
+	if len(host) == 0 || len(host) > 253 || clashIP(host) {
+		return false
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if !dnsLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
+
 func validClashDNS(key string, v any) bool {
 	switch key {
 	case "enable", "ipv6", "use-hosts", "respect-rules", "prefer-h3":
@@ -140,6 +203,9 @@ func validClashDNS(key string, v any) bool {
 		return ok
 	case "enhanced-mode":
 		return v == "fake-ip" || v == "redir-host"
+	case "fake-ip-filter":
+		items, _ := v.([]any)
+		return len(items) <= 256 && clashList(v, clashFilterDomain)
 	case "fake-ip-range":
 		s, _ := v.(string)
 		prefix, err := netip.ParsePrefix(s)

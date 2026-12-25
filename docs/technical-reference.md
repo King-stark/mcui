@@ -371,12 +371,23 @@ tcp-concurrent: true
 dns:
   enable: true
   nameserver: [1.1.1.1, https://dns.example.org/dns-query]
+  enhanced-mode: fake-ip
+  fake-ip-filter: ['*.lan', '+.local', '+.ntp.org']
+sniffer:
+  enable: true
+  parse-pure-ip: true
+  sniff:
+    TLS: {ports: [443, 8443]}
+    HTTP: {ports: [80]}
+    QUIC: {ports: [443]}
 prepend-rules:
   - DOMAIN-SUFFIX,example.org,DIRECT
 ```
 
 - 顺序为 **`prepend-rules` → 自定义远程规则集 → 预设 → MATCH**。如果使用 `rules`，则完全替换这四部分，只保留被引用的规则集定义，建议最后写 `MATCH,Proxy`。两个字段不能同时使用。设置 `mode: global` 或 `mode: direct` 不会按规则分流。
 - 支持 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、IP-CIDR、IP-CIDR6、SRC-PORT、DST-PORT、NETWORK、GEOIP、GEOSITE、RULE-SET；MATCH 仅可出现在替换列表末尾。`RULE-SET` 只允许引用上方已配置的标识或预设已启用的 `ACL-文件名`（不含扩展名），如 `RULE-SET,MySet,Japan`。策略名称请对照预览，`Proxy` 自动对应模板主组。
+- 可选 `sniffer`：`enable`、`parse-pure-ip`、`force-dns-mapping` 和 `override-destination` 只接受布尔值。`sniff` 仅支持 `TLS`、`HTTP`、`QUIC`，每种协议仅允许 `ports` 非空整数列表（1–65535）。由支持此功能的 Mihomo 客户端执行，不保证所有连接都能识别域名。
+- 可选 `dns.fake-ip-filter`：1–256 个 ASCII 域名（单标签最长 63 字符，域名最长 253 字符），允许 `*.` 或 `+.` 前缀；通配符请加引号。不接受 IP、规则集或正则表达式。仅在采用 fake-ip 的客户端上用于排除指定域名。
 - 允许 `mode`、`log-level`、`ipv6`、`unified-delay`、`tcp-concurrent`、`mixed-port`、`port`、`socks-port`、`hosts`（域名映射到 IP）、`dns`（开关、增强模式、fake-ip-range、解析器列表等）。拒绝未知项、锚点、别名、重复键、脚本、控制器以及直接在 YAML 中写 providers、代理或策略组。`allow-lan` 固定为 false。
 
 ### 模板与管理接口
