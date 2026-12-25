@@ -451,6 +451,12 @@ export default function NodesPage() {
     return `curl -fsSL${curlInsecure} ${origin}/install-agent.sh | sh -s -- ${action}${enroll}${serviceFlag}${scriptInsecure}`;
   };
 
+  const dockerAgentConfig = enrollModal?.token ? JSON.stringify({
+    masterUrl: window.location.origin,
+    enrollToken: enrollModal.token,
+    ...(insecure && { insecureTls: true }),
+  }, null, 2) : '';
+
   const agentServiceSuffixRule = {
     validator: (_: unknown, value?: string) => {
       const err = getAgentServiceSuffixError(value, tx, false);
@@ -930,12 +936,45 @@ export default function NodesPage() {
               </Space>
             </div>
           </div>
+          <Collapse
+            key={enrollModal?.nodeId}
+            size="small"
+            items={[{
+              key: 'docker',
+              label: tx('Docker Compose 部署（高级）', 'Docker Compose deployment (advanced)'),
+              children: (
+                <Space orientation="vertical" style={{ width: '100%' }}>
+                  <Typography.Text>
+                    {tx(
+                      '仅首次安装：将配置保存到 agent-config/agent.json（权限 600）。注册后不要覆盖。容器使用宿主机网络，升级请拉取新镜像，不使用服务名和下方脚本。',
+                      'First install only: save as agent-config/agent.json (mode 600). Never overwrite after enrollment. Uses host networking. Update by pulling a new image; service names and scripts below do not apply.',
+                    )}
+                  </Typography.Text>
+                  {dockerAgentConfig ? (
+                    <Typography.Paragraph className="code-box mono" style={{ whiteSpace: 'pre-wrap', margin: 0 }} copyable={{ text: dockerAgentConfig }}>
+                      {dockerAgentConfig}
+                    </Typography.Paragraph>
+                  ) : (
+                    <Typography.Text type="secondary">
+                      {tx('如需首次安装，请先在下方生成安装令牌。', 'For a new installation, generate an enroll token below first.')}
+                    </Typography.Text>
+                  )}
+                  <Typography.Link
+                    href={tx('https://github.com/hurried9326/mcui#docker-agent', 'https://github.com/hurried9326/mcui/blob/master/README_EN.md#docker-agent')}
+                    target="_blank" rel="noopener noreferrer"
+                  >
+                    {tx('查看 Compose 文件、启动和升级步骤', 'Compose file, startup and upgrade instructions')}
+                  </Typography.Link>
+                </Space>
+              ),
+            }]}
+          />
           <Alert
             type="info"
             showIcon
             title={tx(
-              '请在节点服务器上以 root 身份执行。Agent 主动连接主控，默认不安装代理内核。同一台主机部署多个 Agent 时请确保各实例使用不同的服务名与不重叠的入站端口。',
-              'Run as root on the node server. The Agent connects outbound to the master and installs no proxy cores by default. When running multiple Agents on one host, use distinct service names and non-overlapping inbound ports.',
+              '以下脚本请在节点服务器上以 root 身份执行。Agent 主动连接主控，默认不安装代理内核。同一台主机部署多个 Agent 时请确保各实例使用不同的服务名与不重叠的入站端口。',
+              'Run the scripts below as root on the node server. The Agent connects outbound to the master and installs no proxy cores by default. When running multiple Agents on one host, use distinct service names and non-overlapping inbound ports.',
             )}
           />
           {([['install', tx('安装', 'Install')], ['update', tx('更新', 'Update')], ['uninstall', tx('卸载', 'Uninstall')]] as const).map(([action, label]) => (

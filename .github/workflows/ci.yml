@@ -47,6 +47,11 @@ jobs:
           go vet -mod=readonly ./...
           go test -race -mod=readonly -timeout 180s ./...
 
+      - name: Validate standalone Compose files
+        run: |
+          docker compose -f compose.yaml config --quiet
+          docker compose -f compose.agent.yaml config --quiet
+
       - name: Check workflows and release script
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12

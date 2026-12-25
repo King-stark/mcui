@@ -3,6 +3,7 @@
 *.db
 *.db-shm
 *.db-wal
+**/agent-config
 frontend/node_modules
 frontend/dist
 bin

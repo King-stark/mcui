@@ -15,7 +15,8 @@
   <p>
     <a href="#core-features">Features</a> ·
     <a href="#one-click-master-install">One-Click Install</a> ·
-    <a href="#docker-compose-deployment">Docker Compose</a> ·
+    <a href="#docker-compose-deployment">Docker Master</a> ·
+    <a href="#docker-agent">Docker Agent</a> ·
     <a href="#quick-start">Quick Start</a> ·
     <a href="#build-and-test-from-source">Build</a> ·
     <a href="#documentation">Docs</a> ·
@@ -117,10 +118,11 @@ flowchart LR
 | **Master Panel** | Docker / modern 64-bit Linux | Multi-arch image based on `alpine:3.22`, or run the static binary directly. |
 | **Agent (`systemd`)** | Debian 11/12/13, Ubuntu 20.04/22.04/24.04, RHEL family (CentOS / AlmaLinux / Rocky Linux / Fedora), Arch Linux, openSUSE, etc. | Managed automatically as `mcui-agent.service`. |
 | **Agent (`OpenRC`)** | Alpine Linux | Managed automatically via `/etc/init.d/mcui-agent` (BusyBox `wget` compatible, auto-installs `ca-certificates` if missing, supervised with `supervise-daemon`). |
-| **Agent (Other)** | Non-`systemd` / non-`OpenRC` (e.g., containers) | The installer downloads the binary and writes `/etc/mcui-agent/agent.json`; manage startup externally. |
+| **[Agent (Docker)](#docker-agent)** | Linux + Docker Compose v2 | Standalone image with host networking. |
+| **Agent (Other)** | Non-`systemd` / non-`OpenRC` | The installer downloads the binary and writes `/etc/mcui-agent/agent.json`; manage startup externally. |
 
 - **Multiple Agents per Host**: Configure an "Agent service name suffix" under **Add Node → Advanced** or inside the **Agent Commands** dialog (automatically prefixed with `mcui-agent-` and persisted). Passing `--service mcui-agent-<suffix>` isolates binaries, configs, data directories, system services, and Hysteria 2 port-range forwarding rules.
-- **Node Prerequisites**: `root` access and `curl` or `wget`; valid root certificates (`ca-certificates`) are required for HTTPS connections to Master, public IP detection, and remote core downloads.
+- **Node Installer Prerequisites**: `root` access and `curl` or `wget`; valid root certificates (`ca-certificates`) are required for HTTPS connections to Master, public IP detection, and remote core downloads.
 
 ## One-Click Master Install
 
@@ -221,6 +223,31 @@ The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built mult
 
 </details>
 
+## Docker Agent
+
+Advanced users can run the standalone Agent on **Linux amd64 / arm64** with Docker Engine and Compose v2. No local Master or system service is required. As `root`, use a dedicated directory:
+
+```bash
+mkdir -p /opt/mcui-agent && cd /opt/mcui-agent
+umask 077
+curl -fsSLo compose.yaml https://raw.githubusercontent.com/hurried9326/mcui/master/compose.agent.yaml
+mkdir -m 700 agent-config
+vi agent-config/agent.json
+```
+
+Paste the initial JSON from **Nodes & Cores → Add Node → Agent Commands → Docker Compose deployment (advanced)**. On older panels, enter `{"masterUrl":"https://panel.example.com","enrollToken":"REPLACE_ME"}` using the Master URL reachable from this node and the single-use `--token` value from the install command. Do not run the script.
+
+The [Compose file](compose.agent.yaml) uses `ghcr.io/hurried9326/mcui-agent:latest`. **Until the first stable release with this image**, set `MCUI_AGENT_IMAGE_TAG` in `.env` to a published Agent prerelease tag, or run `docker build --target agent -t ghcr.io/hurried9326/mcui-agent:local .` from the source root on this host and set `MCUI_AGENT_IMAGE_TAG=local`. Older releases have no Agent image.
+
+```bash
+chmod 600 agent-config/agent.json
+docker compose up -d
+docker compose logs -f agent
+```
+
+- **Networking:** Cores bind directly to host ports. Allow required inbound traffic in the host firewall; no management port is published. The default container has neither `NET_ADMIN` nor TUN access. Use a native installation for automatic port hopping or Tsubasa unless you manage the extra host permissions yourself.
+- **Upgrades:** Enrollment replaces `agent-config/agent.json` with persistent credentials. **Never overwrite or share it.** Keep this directory and the `agent-data` volume. Adjust the tag as needed and run `docker compose pull && docker compose up -d` for published images, not the panel updater or host scripts. `docker compose down` removes the container; omit `-v` to keep data.
+
 ## Quick Start
 
 ### 1. Run Binaries Directly (Without Docker)
@@ -233,7 +260,7 @@ Start a pre-built or locally compiled Master binary (listens on `127.0.0.1:2053`
 
 ### 2. Four-Step Panel Workflow
 
-1. **Add a Node & Install Agent**
+1. **Add a Node & Install Agent** (native installation below; for containers use [Docker Agent](#docker-agent) instead)
    - Go to **Nodes & Cores** (`/nodes`), click **Add Node**, and run the generated command as `root` on the target server to install the Agent and establish a zero-port reverse tunnel.
    - **One-Click Agent Update**: Master polls GitHub Releases periodically (toggle `-alpha` pre-releases in **Settings**, or trigger a manual check). When an update is available on a self-update-capable node, click **Update Agent** on the node card, overview matrix, or node drawer to download, verify SHA-256, and restart over the encrypted tunnel.
    - **Batch Agent Update**: Click **Batch Update** to pre-select all online, self-updatable nodes with available updates. Search filters never clear other selections. Track progress, inspect errors, and retry eligible failures; leaving the page does not cancel accepted jobs.
@@ -270,7 +297,7 @@ make test
 ```
 
 - **Agent-only build & test**: `go build ./cmd/agent` and `go test ./internal/agent/...`.
-- **Version injection**: Both Master and Agent expose `-version`, injected automatically by GitHub Releases and GHCR builds (local builds without injection report `dev`; pass `--build-arg AGENT_VERSION=vX.Y.Z` for manual Docker builds). Upgrading the Master image does not automatically upgrade deployed Agents—use **Update Agent** in the panel or the manual node command.
+- **Version injection**: Both Master and Agent expose `-version`, injected automatically by GitHub Releases and GHCR builds (local builds without injection report `dev`; pass `--build-arg AGENT_VERSION=vX.Y.Z` for manual Docker builds). Upgrading the Master image does not automatically upgrade deployed Agents—use **Update Agent** or the manual command for native nodes, and replace the Agent image for containers.
 - **Real-core integration tests & internals**: See [Technical Reference (ZH) · Build & Real-Core Tests](docs/technical-reference.md#开发构建与真实内核测试) for running tests against local `xray`, `sing-box`, `mita`/`mieru`, or official Tsubasa binaries, plus config validation, LKG rollback, and telemetry smoothing details.
 
 ## Documentation

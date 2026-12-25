@@ -3,6 +3,7 @@
 internal/master/dist/*
 !internal/master/dist/.gitkeep
 !internal/master/dist/embed.go
+agent-config/
 frontend/node_modules/
 frontend/dist/
 *.db

@@ -17,6 +17,7 @@
 - [订阅中心](#订阅中心)
 - [订阅格式与 Clash 兼容](#订阅格式与-clash-兼容)
 - [Agent 部署与命令行参数](#agent-部署与命令行参数)
+  - [Docker Agent](#docker-agent)
   - [install-agent.sh 脚本行为](#install-agentsh-脚本行为)
   - [关闭证书校验作用域](#关闭证书校验作用域)
   - [二进制命令行参数](#二进制命令行参数)
@@ -463,6 +464,17 @@ HTTP-01 使用公网 80 端口验证，要求本机 80 端口空闲。DNS-01 可
 
 ## Agent 部署与命令行参数
 
+### Docker Agent
+
+[快速安装](../README.md#docker-agent)使用独立的 [`compose.agent.yaml`](../compose.agent.yaml)，不是主控的 `compose.yaml`。不重命名时，以下每条 Compose 命令均需加 `-f compose.agent.yaml`。示例按 Linux 常规 rootful Docker 编写，不要与主控共用项目目录。
+
+- **镜像与版本**：`ghcr.io/hurried9326/mcui-agent` 与主控按相同发布标签构建。`latest` 只跟随稳定版，生产环境建议在部署目录 `.env` 固定 `MCUI_AGENT_IMAGE_TAG`。首次发布后，维护者需确认 GHCR 中新的 `mcui-agent` 包为 Public，私有包需先 `docker login ghcr.io`。
+- **尚无已发布镜像时**，在节点的仓库根目录运行 `docker build --target agent -t ghcr.io/hurried9326/mcui-agent:local .`。回到部署目录，在 `.env` 设置 `MCUI_AGENT_IMAGE_TAG=local`，用 `docker compose up -d --pull never` 启动。源码升级时重新构建并执行相同启动命令，不执行 `pull`。
+- **配置与持久化**：首次仅填写 `masterUrl` 和 `enrollToken`（单次有效，24 小时内使用）。面板生成的地址取自浏览器当前站点；如经反向代理，请使用节点可访问的 HTTPS 地址。面板的关闭证书校验开关会写入 `insecureTls: true`，不建议用于生产。不要将凭据放入命令行、镜像或版本库。容器必须能写入整个 `./agent-config` 目录（宿主机 root 所有，目录 `0700`，文件 `0600`），不能只挂载单个文件或只读挂载：注册成功后 Agent 通过临时文件原子替换 `/etc/mcui-agent/agent.json`，移除 `enrollToken` 并保存 `nodeToken`。`agent-data` 卷挂载到 `/var/lib/mcui-agent`，存储内核、证书、流量快照与 LKG 配置。备份或迁移时保留两者，不要让多个实例共用同一节点凭据。
+- **升级与停止**：示例将根文件系统设为只读，Agent 无法替换自身，面板会跳过远程自更新。更新或回滚时切换到已发布标签，执行 `docker compose pull && docker compose up -d`。用 `docker compose logs --tail=100 agent` 查看注册及隧道状态；用 `docker compose down` 停止并保留配置和数据。`down -v` 会删除数据卷，但不会删除宿主机配置目录。
+- **网络与权限**：`network_mode: host` 与宿主机共享网络和回环地址，不使用 `ports`。内核监听的地址和端口直接对宿主机生效；HTTP-01 验证也需要空闲的 `80/tcp`。主机名、磁盘等遥测可能反映容器视图。默认只保留 `NET_BIND_SERVICE`，不挂载 Docker socket。Hysteria 2 自动端口跳跃需要 `NET_ADMIN` 和可用的 nftables；Tsubasa 另需映射 `/dev/net/tun`，网关模式可能受只读 sysctl 限制。**host 网络下授予 `NET_ADMIN` 可修改宿主机网络和防火墙**，有这些需求时建议使用原生安装，不要直接开启 `privileged`。
+- **多实例**：每个实例使用独立部署目录、Compose 项目名（`docker compose -p 名称`）、凭据和不重叠的端口。面板的服务名后缀只作用于安装脚本。不同容器内默认数据路径相同，即使挂载不同卷，自动端口跳跃的防火墙表名仍相同；不要让多个实例共用宿主机网络管理同名规则。
+
 ### install-agent.sh 脚本行为
 
 Master 提供动态脚本端点 `GET /install-agent.sh` 与二进制下载端点 `GET /dl/mcui-agent-linux-{amd64|arm64}`：
@@ -625,18 +637,18 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 ### 版本注入与镜像构建
 
 - Master 使用 `-version` 输出构建版本，Agent 会向 Master 上报自身构建版本：GitHub Release 与 GHCR 镜像自动注入对应的发布标签，未注入版本的本地构建显示 `dev`。
-- Go 工具链镜像固定为 Go `1.26.11`，与 `go.mod` 的最低版本保持一致。更新补丁版本时应一并更新 `go.mod` 和 `Dockerfile`。
-- 运行时镜像通过 [`docker-entrypoint.sh`](../docker-entrypoint.sh) 启动：以 `root` 启动时检查 `/data` 属主并在需要时自动 `chown -R 10001:10001 /data`，再通过 `su-exec 10001:10001` 降权运行 `mcui-master`；若显式以非 `root` 用户启动则跳过权限修正直接执行。
+- Go 工具链镜像固定为 Go `1.26.12`，与 `go.mod` 的最低版本保持一致。更新补丁版本时应一并更新 `go.mod` 和 `Dockerfile`。
+- Master 运行时镜像通过 [`docker-entrypoint.sh`](../docker-entrypoint.sh) 启动：以 `root` 启动时检查 `/data` 属主并在需要时自动 `chown -R 10001:10001 /data`，再通过 `su-exec 10001:10001` 降权运行 `mcui-master`；若显式以非 `root` 用户启动则跳过权限修正直接执行。
 - 本地构建 Docker 镜像时，可通过 `--build-arg` 指定 Master / Agent 版本或 Go 工具链版本：
 
 ```bash
-docker build --build-arg GO_VERSION=1.26.11 --build-arg AGENT_VERSION=vX.Y.Z -t mcui:local .
+docker build --build-arg GO_VERSION=1.26.12 --build-arg AGENT_VERSION=vX.Y.Z -t mcui:local .
 ```
 
-日常 CI 覆盖 `master` 推送和 PR；发布工作流复用同一检查，先构建真实前端资源，再运行 `go vet`、`go test -race`、`govulncheck` 和工作流校验，CI 缺失前端资源时 SPA 测试会直接失败。双架构二进制完成后构建并推送镜像，镜像发布成功后才创建 GitHub Release；校验不再由两个独立工作流重复执行。第三方 Action 固定提交 SHA，pnpm 固定为 `10.34.9`。每个镜像都包含 amd64/arm64 两份 Agent，`make build VERSION=vX.Y.Z` 同样生成双架构 Agent。容器发布覆盖 `linux/amd64` 和 `linux/arm64`，并在 Buildx 前配置 QEMU 以执行目标架构 runtime 阶段中的 `apk` 安装步骤。发布标签支持 `vX.Y.Z`、`-alpha`、`-beta` 和 `-rc[.N]`；所有预发布标签都会标为预发布且不会更新 `latest`。
+日常 CI 覆盖 `master` 推送和 PR；发布工作流复用同一检查，先构建真实前端资源，再运行 `go vet`、`go test -race`、`govulncheck` 和工作流校验，CI 缺失前端资源时 SPA 测试会直接失败。双架构二进制完成后构建并推送镜像，镜像发布成功后才创建 GitHub Release；校验不再由两个独立工作流重复执行。第三方 Action 固定提交 SHA，pnpm 固定为 `10.34.9`。默认 `runtime` 目标构建 Master 镜像，包含 amd64/arm64 两份 Agent 供脚本安装；`agent` 目标仅构建本平台的 Agent，不依赖前端或 Master，`make build VERSION=vX.Y.Z` 同样生成双架构 Agent。容器发布覆盖 `linux/amd64` 和 `linux/arm64`，并在 Buildx 前配置 QEMU 以执行目标架构 runtime 阶段中的 `apk` 安装步骤。发布标签支持 `vX.Y.Z`、`-alpha`、`-beta` 和 `-rc[.N]`；所有预发布标签都会标为预发布且不会更新 `latest`。
 
 > [!IMPORTANT]
-> 更新或重建 Master 镜像不会自动升级已经部署在各节点机器上的 Agent；请在主控节点弹窗复制更新命令或在节点执行 `install-agent.sh update` 完成 Agent 升级。
+> 更新或重建 Master 镜像不会自动升级已经部署在各节点机器上的 Agent；原生安装可执行 `install-agent.sh update`，容器请按 [Docker Agent](#docker-agent) 说明更换镜像。
 
 ### 真实内核集成测试
 

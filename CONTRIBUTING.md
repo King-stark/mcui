@@ -59,7 +59,8 @@ mcui/
 │   ├── public/                 # 内嵌静态图标资产（favicon.svg / favicon.ico / apple-touch-icon.png）
 │   └── src/cores.ts            # 多内核能力注册表（驱动入站表单与 UI 展示）
 ├── docs/                       # 技术参考文档与开发路线图
-├── compose.yaml                # Docker Compose 部署配置
+├── compose.yaml                # Master Docker Compose 部署配置
+├── compose.agent.yaml          # 独立节点配置，镜像使用 Dockerfile 的 --target agent
 ├── Dockerfile                  # 多阶段多架构容器构建
 └── Makefile                    # 构建、占位资源与测试任务
 ```

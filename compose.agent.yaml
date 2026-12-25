@@ -1,0 +1,30 @@
+# Standalone Linux node. Create ./agent-config/agent.json before first start.
+services:
+  agent:
+    image: ghcr.io/hurried9326/mcui-agent:${MCUI_AGENT_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    # Cores bind directly to the node's addresses. No Agent management port.
+    network_mode: host
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    # Keep the executable immutable; update by replacing the image.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
+      - /var/log
+    volumes:
+      # Enrollment replaces agent.json atomically, so mount its parent directory.
+      - type: bind
+        source: ./agent-config
+        target: /etc/mcui-agent
+        bind:
+          create_host_path: false
+      - agent-data:/var/lib/mcui-agent
+
+volumes:
+  agent-data:

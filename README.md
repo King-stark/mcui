@@ -15,7 +15,8 @@
   <p>
     <a href="#核心特性">核心特性</a> ·
     <a href="#一键安装主控">一键安装</a> ·
-    <a href="#docker-compose-部署">Docker Compose</a> ·
+    <a href="#docker-compose-部署">Docker Master</a> ·
+    <a href="#docker-agent">Docker Agent</a> ·
     <a href="#快速上手">快速上手</a> ·
     <a href="#源码构建与测试">源码构建</a> ·
     <a href="#相关文档">相关文档</a> ·
@@ -117,10 +118,11 @@ flowchart LR
 | **Master 主控** | Docker / 主流 64 位 Linux | 官方多架构镜像基于 `alpine:3.22`；也可直接运行对应架构二进制。 |
 | **Agent (`systemd`)** | Debian 11/12/13、Ubuntu 20.04/22.04/24.04、RHEL 系（CentOS / AlmaLinux / Rocky Linux / Fedora）、Arch Linux、openSUSE 等 | 自动托管 `mcui-agent.service`。 |
 | **Agent (`OpenRC`)** | Alpine Linux | 自动托管 `/etc/init.d/mcui-agent`（兼容 BusyBox `wget`，缺失根证书时自动尝试安装 `ca-certificates`，使用 `supervise-daemon` 守护）。 |
-| **Agent（其他环境）** | 无 `systemd` / `OpenRC`（如容器等） | 安装脚本仍可下载二进制并生成 `/etc/mcui-agent/agent.json`，需自行托管启动。 |
+| **[Agent（Docker）](#docker-agent)** | Linux + Docker Compose v2 | 独立镜像，使用宿主机网络。 |
+| **Agent（其他环境）** | 无 `systemd` / `OpenRC` | 安装脚本仍可下载二进制并生成 `/etc/mcui-agent/agent.json`，需自行托管启动。 |
 
 - **一机多 Agent**：可在「添加节点 → 高级选项」或「Agent 操作命令」弹窗中配置「Agent 服务名后缀」（自动添加固定前缀 `mcui-agent-` 并持久化），通过 `--service mcui-agent-<后缀>` 在同一主机隔离二进制、配置、数据目录、系统服务与 Hysteria 2 端口范围转发规则。
-- **节点依赖**：需 `root` 权限及 `curl` 或 `wget`；通过 HTTPS 连接主控、探测公网 IP 或远程下发内核时需具备可用根证书（`ca-certificates`）。
+- **脚本安装节点依赖**：需 `root` 权限及 `curl` 或 `wget`；通过 HTTPS 连接主控、探测公网 IP 或远程下发内核时需具备可用根证书（`ca-certificates`）。
 
 ## 一键安装主控
 
@@ -221,6 +223,31 @@ bash /tmp/mcui-install.sh install
 
 </details>
 
+## Docker Agent
+
+高级用户可在 **Linux amd64 / arm64** 节点用 Docker Engine + Compose v2 单独运行 Agent，不必安装 Master 或系统服务。使用独立目录，以 `root` 操作：
+
+```bash
+mkdir -p /opt/mcui-agent && cd /opt/mcui-agent
+umask 077
+curl -fsSLo compose.yaml https://raw.githubusercontent.com/hurried9326/mcui/master/compose.agent.yaml
+mkdir -m 700 agent-config
+vi agent-config/agent.json
+```
+
+在面板「节点与内核 → 添加节点 → Agent 操作命令 → **Docker Compose 部署（高级）**」复制初始 JSON，粘贴保存。旧面板也可手动填写 `{"masterUrl":"https://panel.example.com","enrollToken":"替换为一次性安装令牌"}`。确认地址是节点可访问的主控地址，令牌取自安装命令的 `--token`，不要执行该脚本。
+
+[Compose 文件](compose.agent.yaml) 默认使用 `ghcr.io/hurried9326/mcui-agent:latest`。**首个包含 Agent 镜像的稳定版发布前**，请在 `.env` 设置 `MCUI_AGENT_IMAGE_TAG` 为已发布的 Agent 预发布标签，或[从源码构建](docs/technical-reference.md#docker-agent)。旧版本不会补发镜像。
+
+```bash
+chmod 600 agent-config/agent.json
+docker compose up -d
+docker compose logs -f agent
+```
+
+- **网络**：使用宿主机网络，内核入站直接占用宿主机端口；按需放行防火墙，不用映射管理端口。默认不授权修改宿主机防火墙或访问 TUN，端口跳跃与 Tsubasa 限制见[技术参考](docs/technical-reference.md#docker-agent)。
+- **升级**：注册后 `agent-config/agent.json` 会换成长期凭据，**切勿重新粘贴或分享**。保留该目录与 `agent-data` 卷，按需调整标签，运行 `docker compose pull && docker compose up -d`。不用面板一键更新或宿主机脚本。`docker compose down` 停止并移除容器，不加 `-v`。
+
 ## 快速上手
 
 ### 1. 直接运行二进制（非 Docker 方式）
@@ -235,7 +262,7 @@ bash /tmp/mcui-install.sh install
 
 登录面板后，按以下四步即可完成节点接入与订阅分发：
 
-1. **添加节点并安装 Agent**
+1. **添加节点并安装 Agent**（以下为原生安装，容器请改用 [Docker Agent](#docker-agent)）
    - 前往 **「节点与内核」**（`/nodes`）点击「添加节点」，复制弹窗命令以 `root` 身份在节点服务器执行，即可完成裸装并建立零端口反向连接。
    - **一键更新 Agent**：Master 定期检查 GitHub Release（可在 **「系统设置」** 切换是否包含 `-alpha` 开发版，并支持手动检查）。节点卡片、总览矩阵与详情抽屉出现「可更新」时点击 **「更新 Agent」** 即可通过加密隧道自动下载、校验 SHA-256 并重启升级。
    - **批量更新 Agent**：点击「批量更新」，默认勾选所有在线、支持自更新且有可用版本的节点；支持按名称搜索调整勾选（搜索不会清除已选节点），下发后可查看进度、失败原因并重试符合条件的失败节点；离开页面不会取消已受理的任务。
@@ -272,7 +299,7 @@ make test
 ```
 
 - **单独构建与测试 Agent**：`go build ./cmd/agent` 和 `go test ./internal/agent/...`。
-- **镜像版本标识**：Master 与 Agent 的 `-version` 均由 GitHub Release 与 GHCR 镜像自动注入发布标签，未注入版本的本地构建上报 `dev`；手动构建 Docker 镜像可通过 `--build-arg AGENT_VERSION=vX.Y.Z` 指定。更新 Master 镜像不会自动升级节点 Agent，可在面板一键更新或通过操作命令手动更新。
+- **镜像版本标识**：Master 与 Agent 的 `-version` 均由 GitHub Release 与 GHCR 镜像自动注入发布标签，未注入版本的本地构建上报 `dev`；手动构建 Docker 镜像可通过 `--build-arg AGENT_VERSION=vX.Y.Z` 指定。更新 Master 镜像不会自动升级节点 Agent，原生安装可在面板一键更新或通过操作命令手动更新，容器请更新 Agent 镜像。
 - **真实内核回归测试与底层机制**：使用本地 `xray` / `sing-box` / `mita` / `mieru` 二进制或 Tsubasa 官方发布包运行集成测试，以及配置预检、安全撤回与遥测采样说明，请参阅 [技术参考文档 · 开发构建与真实内核测试](docs/technical-reference.md#开发构建与真实内核测试)。
 
 ## 相关文档
